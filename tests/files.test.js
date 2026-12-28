@@ -34,6 +34,13 @@ test('the updater needs nothing of the app, so a broken app can still be replace
   assert.ok(!/<meta name="apple-mobile-web-app-status-bar-style"/.test(html), 'fixed for good when the icon is added, and broken on current versions of iOS');
 });
 
+test('text fields never get below 16 points: under that, an iPhone zooms in when one is tapped and stays there', () => {
+  const css = read('css/app.css'), fields = [...css.matchAll(/^(\.field|\.search input)\{([^}]*)\}/gm)];
+  assert.equal(fields.length, 2);
+  for (const [, name, rule] of fields) assert.match(rule, /font-size:max\(16px,/, name);
+  for (const f of list('js')) for (const [tag] of read(f).matchAll(/<(?:input|textarea)[^>]*>/g)) assert.match(tag, /class="field|type="search"/, `${f}: ${tag.slice(0, 80)}`);
+});
+
 test('everything the page and the manifest point to exists', () => {
   const html = read('index.html'), man = JSON.parse(read('manifest.webmanifest'));
   const refs = [...html.matchAll(/(?:href|src)="([^"#]+)"/g)].map(m => m[1]).concat(man.icons.map(i => i.src));

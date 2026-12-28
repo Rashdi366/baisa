@@ -16,11 +16,11 @@ function box(send, store = phone(), more = {}) {
   });
   return a;
 }
-const tick = () => new Promise(r => setTimeout(r)); const offline = () => { throw new BridgeError('offline'); }, shop = (text, category) => ({ what: 'shop', text, category });
+const tick = () => new Promise(r => setTimeout(r)); const offline = () => { throw new BridgeError('offline', '', true); }, shop = (text, category) => ({ what: 'shop', text, category });
 
 test('a change waits on the phone until the bridge confirms it, also when the app is closed', async () => {
   const a = box(offline); assert.equal(await a.o.add(shop('KORTA', 'Groceries')), false);
-  assert.deepEqual(a.o.waiting, [{ words: 'Korta is Groceries', problem: '', back: false, tried: true }]); assert.ok(!a.log.some(l => l[0] === 'saved')); assert.equal(a.o.error.kind, 'offline');
+  assert.deepEqual(a.o.waiting, [{ words: 'Korta is Groceries', problem: '', back: false, stays: false, tried: true, maybe: false }]); assert.ok(!a.log.some(l => l[0] === 'saved')); assert.equal(a.o.error.kind, 'offline');
   const b = box(async () => true, a.store); assert.equal(b.o.waiting.length, 1, 'the next start finds it again'); assert.equal(await b.o.flush(), true);
   assert.deepEqual(b.log, [['send', 'shop', 'KORTA'], ['saved', 'shop']]); assert.equal(b.o.unsent, false); assert.equal(b.store.m.has('outbox'), false);
 });
@@ -90,7 +90,7 @@ test('the look goes along quietly, and a damaged list does no harm', async () =>
 test('changes in words', () => { assert.deepEqual([{ what: 'limit', start: 46388, limit: 250 }, { what: 'skip', text: 'KORTA' }, { what: 'goal', category: 'Bills' }].map(say), ['Limit 250.000 from 1 Jan', 'Korta stays as it is', 'Goal category Bills']); });
 test('giving up concerns what the sheets could not do, and not what only waits for a connection', async () => {
   let n = 0; const a = box(async () => { throw n++ ? new BridgeError('offline') : new BridgeError('failed', 'The file of card 1 could not be read.'); }); const one = a.o.add(shop('KORTA', 'Groceries')), two = a.o.add({ what: 'goal', category: 'Bills' }); await one; await two;
-  const id = a.o.list[0].id; assert.deepEqual(a.o.waiting.map(w => !!w.problem), [true, false]); assert.equal(a.o.drop(), 1); assert.deepEqual(a.o.open, [{ what: 'drop', of: id, name: 'Korta is Groceries' }, { what: 'goal', category: 'Bills' }], 'something of it may be in the sheets'); assert.equal(a.store.get('outbox').length, 2); assert.equal(a.o.drop(), 0);
+  const id = a.o.list[0].id; assert.deepEqual(a.o.waiting.map(w => !!w.problem), [true, false]); assert.equal(a.o.drop(), 1); assert.deepEqual(a.o.open, [{ what: 'drop', of: id, name: 'Korta is Groceries', about: 'name KORTA' }, { what: 'goal', category: 'Bills' }], 'something of it may be in the sheets'); assert.equal(a.store.get('outbox').length, 2); assert.equal(a.o.drop(), 0);
 });
 test('what an older version kept in another shape is left out instead of stopping the app', () => {
   const kept = [{ id: 'change-0001', q: { what: 'shop', category: 'Bills' } }, { id: 'change-0002', q: { what: 'colour', look: 'dark' } }, null, { id: 'change-0003', q: { what: 'limit', start: 46388, limit: 250 } }, { q: { what: 'goal', category: 'Bills' } }, { id: 'x', q: { what: 'goal', category: 'Bills' } }];
@@ -153,6 +153,38 @@ test('nothing is given up while it is on its way, and a look or an undo that is 
 test('a change that is turned down after an earlier try takes back what that try may have written', async () => {
   let how = 'slow'; const sent = [], a = box(async () => true); a.o.send = async (what, list) => { sent.push([what, list[0].of ?? list[0].text]); if (how === 'slow') throw new BridgeError('slow'); return { figures: true, refused: what === 'shop' ? [{ id: list[0].id, text: 'No such category.' }] : [] }; };
   await a.o.add(shop('KORTA', 'Bills')); const id = a.o.list[0].id; how = 'refuse'; assert.equal(await a.o.flush(), true); assert.deepEqual(sent, [['shop', 'KORTA'], ['shop', 'KORTA'], ['drop', id]]); assert.deepEqual(a.log, [['refused', 'shop', 'No such category.']], 'the owner hears of the refusal only'); assert.equal(a.o.open.length, 0);
+});
+
+test('whether it may have arrived is remembered: after a mishap on the way nobody knows, but without a connection, or turned away at the door, it cannot have', async () => {
+  for (const [err, maybe] of [[new BridgeError('offline', '', true), false], [new BridgeError('offline'), true], [new BridgeError('busy'), false], [new BridgeError('key'), false], [new BridgeError('wait', '', true), false], [new BridgeError('wait'), true], [new BridgeError('slow'), true], [new BridgeError('failed', 'x'), true]]) { const a = box(() => { throw err; }); await a.o.add(shop('KORTA', 'Bills')); assert.equal(a.o.waiting[0].maybe, maybe, err.kind); assert.equal(!!a.store.get('outbox')[0].maybe, maybe); }
+  let n = 0; const a = box(() => { throw n++ ? new BridgeError('offline', '', true) : new BridgeError('slow'); }); await a.o.add(shop('KORTA', 'Bills')); await a.o.flush(); assert.equal(a.o.waiting[0].maybe, true, 'the first request may still have arrived');
+  const b = box(() => new Promise(() => {})); b.o.add(shop('KORTA', 'Bills')); await tick(); assert.equal(b.store.get('outbox')[0].maybe, true, 'should the app be closed while it is on its way');
+});
+test('a giving up is never given up itself, and holds up only what is about the same thing', async () => {
+  const sent = [], a = box(async () => { throw new BridgeError('failed', 'Service unavailable'); }); await a.o.add(shop('KORTA', 'Bills')); assert.equal(a.o.drop(), 1);
+  a.o.send = async (what, list) => { sent.push([what, ...list.map(c => c.text ?? c.category ?? c.about ?? c.name)]); if (what === 'drop') throw new BridgeError('failed', 'You are trying to edit a protected cell or object.'); return { figures: true, refused: [] }; };
+  assert.equal(await a.o.flush(), false); assert.equal(a.o.drop(), 0); assert.deepEqual(a.o.waiting, [{ words: '\u201cKorta is Bills\u201d is given up', problem: 'You are trying to edit a protected cell or object.', back: true, stays: true, tried: true, maybe: true }]);
+  assert.equal(await a.o.add({ what: 'goal', category: 'Health' }), true); assert.equal(await a.o.add(shop('PEBBLE', 'Bills')), true); assert.equal(await a.o.add(shop('Korta', 'Health')), false, 'the same shop has to wait'); assert.deepEqual(a.o.open.map(q => q.what), ['drop', 'shop']);
+  assert.deepEqual(sent, [['drop', 'Korta is Bills'], ['drop', 'Korta is Bills'], ['goal', 'Health'], ['drop', 'Korta is Bills'], ['shop', 'PEBBLE'], ['drop', 'Korta is Bills']], 'and what it is about does not go along');
+});
+test('a giving up that does not say what it is about holds up everything, to be safe', async () => {
+  const store = phone(); store.set('outbox', [{ id: 'change-0001', at: 1, q: { what: 'drop', of: 'change-0000', name: 'X' } }]); const sent = [], a = box(async () => true, store); a.o.send = async what => { sent.push(what); throw new BridgeError('failed', 'x'); }; assert.equal(await a.o.add({ what: 'goal', category: 'Health' }), false); assert.deepEqual([...new Set(sent)], ['drop']);
+});
+test('an undo that fails holds up everything behind it, because what comes after it counts on it', async () => {
+  const sent = [], a = box(async () => true); a.o.send = async what => { sent.push(what); throw new BridgeError('failed', 'x'); }; await a.o.add({ what: 'undo', of: 'change-0001', name: 'X' }); await a.o.add({ what: 'goal', category: 'Health' }); assert.deepEqual(sent, ['undo', 'undo']); assert.equal(a.o.drop(), 1); a.o.send = async what => { sent.push(what); return { figures: true, refused: [] }; }; assert.equal(await a.o.flush(), true); assert.equal(sent.at(-1), 'goal');
+});
+test('giving up an answer that took the place of an earlier one is told as one change, and nothing of either stays', async () => {
+  const sent = [], said = []; let off = true; const a = box(async () => true); a.o.onSaved = l => said.push(l.map(q => q.name)); a.o.send = async (what, list) => { sent.push([what, list.map(c => c.of ?? c.category)]); if (off) throw new BridgeError('failed', 'Service unavailable'); return { figures: true, refused: [], notes: [] }; };
+  await a.o.add(shop('KORTA', 'Bills')); const first = a.o.list[0].id; await a.o.add(shop('KORTA', 'Health')); const second = a.o.list[0].id; assert.equal(a.o.waiting.length, 1); off = false; assert.equal(a.o.drop(), 1); await a.o.flush();
+  assert.deepEqual(sent.at(-1), ['drop', [first, second]]); assert.deepEqual(said, [['Korta is Health']]); assert.equal(a.o.open.length, 0);
+});
+test('what a giving up on its own account has to say is kept from the owner, who has heard the reason already', async () => {
+  let n = 0; const a = box(async () => true); a.o.send = async (what, list) => { if (!n++) throw new BridgeError('slow'); return { figures: true, refused: [{ id: list[0].id, text: what === 'drop' ? 'Something about the giving up.' : 'No such category.' }], notes: [] }; };
+  await a.o.add(shop('KORTA', 'Bills')); await a.o.flush(); assert.deepEqual(a.o.told.map(t => t.text), ['No such category.']); assert.equal(a.o.open.length, 0);
+});
+test('a remark of another kind stays until it is read, also after a restart, or until the same thing is set again', async () => {
+  const LIMIT = { what: 'limit', start: 46388, limit: 250 }, t = { q: LIMIT, text: 'Another one counts.', done: true, how: 'Not used' }, a = box(async () => true); a.o.tell(t); const b = box(async () => true, a.store); assert.deepEqual(b.o.told, [t]); await b.o.add({ what: 'goal', category: 'Bills' }); assert.equal(b.o.told.length, 1); await b.o.add({ ...LIMIT, start: LIMIT.start + 31, limit: 200 }); assert.deepEqual(b.o.told, [t], 'a limit for the month after says nothing about this one'); await b.o.add({ ...LIMIT, limit: 260 }); assert.equal(b.o.told.length, 0); a.o.seen(); assert.equal(a.store.get('told'), null);
+  const c = box(async () => true); c.o.tell(t); await c.o.add({ ...LIMIT, start: LIMIT.start - 31 }); assert.equal(c.o.told.length, 0, 'one from the month before on covers it');
 });
 
 // ── the order ───────────────────────────────────────────────────────────────

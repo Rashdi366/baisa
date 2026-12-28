@@ -28,6 +28,7 @@ export class Figures {
     this.today = answer.now.day; this.minute = answer.now.minute; this.month = monthOf(this.today);
     this.slight = answer.limit.slight;
     this.limits = answer.limit.list.map(([from, limit, on]) => [monthOf(from), limit, typeof on === 'number' ? on : null]).sort((a, b) => a[0] - b[0] || (a[2] || 0) - (b[2] || 0));      // from which month, how much, set on which day
+    this.missed = Array.isArray(answer.limit.missed) ? [monthOf(answer.limit.missed[0]), answer.limit.missed[1]] : null;      // one that was to come and that the sheet never used
     this.cards = answer.cards.map(c => ({ no: c.no, kind: c.kind, main: !!c.main, to: c.to, from: c.from == null ? null : monthOf(c.from), until: c.until == null ? null : monthOf(c.until), months: c.months.map(m => monthOf(m.start)) }));
     this.main = this.cards.find(c => c.main).no;
     this.categories = answer.categories.filter(c => c !== TO_CONFIRM); this.partly = (answer.partly || []).filter(c => c !== TO_CONFIRM);      // partly: those that only some card files have
@@ -68,7 +69,7 @@ export class Figures {
     } else if (c.what === 'skip') {
       if (!this.skipped.some(s => s.toUpperCase() === c.text.toUpperCase())) this.skipped.push(c.text);
     } else if (c.what === 'limit') {
-      const from = monthOf(c.start), set = typeof c.at === 'number' ? dayAt(c.at) : this.today, on = set > this.today - 62 ? set : this.today;      // it counts from the day it was set, however long it waits
+      const set = typeof c.at === 'number' ? dayAt(c.at) : this.today, on = Math.abs(set - this.today) < 62 ? set : this.today, from = Math.max(monthOf(c.start), monthOf(on));      // it counts from the day it was set, however long it waits, and never for a month that had ended by then
       this.limits = this.limits.filter(l => l[0] < from || (l[0] === from && Math.max(firstDay(from), l[2] || 0) < on));                            // it also takes the place of one that was still to come; one that stood for some days of this month stays for those days
       if (!this.limits.length || this.limit(from) !== c.limit) this.limits.push([from, c.limit, on]);
     } else if (c.what === 'goal') this.goal = this.category(c.category);
@@ -136,7 +137,7 @@ export class Figures {
     return (then.length ? then[then.length - 1] : list.reduce((a, b) => (b[2] < a[2] ? b : a)))[1];
   }
   /** A limit that starts later than this month: [month, limit], or null. */
-  coming() { const l = this.limits.find(x => x[0] > this.month); return l ? l.slice(0, 2) : null; }
+  coming(k = this.month) { const l = this.limits.find(x => x[0] > k); return l ? l.slice(0, 2) : null; }
 
   /** Categories of a month or a whole year, largest first. purchases counts what was bought, not refunds. */
   byCategory(scope, k, year = false) {

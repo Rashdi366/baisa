@@ -28,6 +28,7 @@ test('the key travels in the body only, in a request that needs no permission ro
 
 test('every way it can go wrong has a name and a sentence', async () => {
   assert.equal(await kindOf(ask(ID, {}, { fetcher: async () => { throw new TypeError('Load failed'); } })), 'unreachable');
+  assert.deepEqual([['busy'], ['key'], ['request'], ['wait', '', true], ['wait'], ['failed', 'x'], ['slow'], ['unreachable'], ['offline']].map(a => new BridgeError(...a).idle), [true, true, true, true, false, false, false, false, false], 'after some mishaps nobody knows whether the request arrived');
   assert.equal(await kindOf(ask(ID, {}, { fetcher: answer('<html>Sorry</html>') })), 'garbled');
   assert.equal(await kindOf(ask(ID, {}, { fetcher: answer('null') })), 'garbled');
   assert.equal(await kindOf(ask(ID, {}, { fetcher: answer({ ok: true }, 404) })), 'unreachable');

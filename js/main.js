@@ -7,16 +7,17 @@ import { fmt, nice, plural } from './format.js';
 import { icon } from './look.js';
 import { BACK, Outbox, sayAll } from './outbox.js';
 import { PANELS } from './panels.js';
-import { isApple, isStandalone } from './phone.js';
+import { isApple, isStandalone, mendHeight, textScale } from './phone.js';
 import { badge, game, goals, starLine, starTile } from './play.js';
 import { activity, feed, tint, today, trends } from './screens.js';
-import { asked, asTyped, first, limitChange, outcomes, press, reachText, typed } from './set.js';
+import { asked, asTyped, capital, first, limitChange, notYet, outcomes, press, reachText, typed, unused } from './set.js';
 import { asRule, reached, ruleFor, ruleText } from './shops.js';
 import { store } from './store.js';
 import { Sync } from './sync.js';
-import { yearOf } from './time.js';
-import { $, toast } from './ui.js';
+import { monthOf, yearOf } from './time.js';
+import { $, over, toast, underway } from './ui.js';
 import { installScreen, pairScreen, waitScreen } from './welcome.js';
+import { showPresses } from './press.js';
 
 // ── what is shown ───────────────────────────────────────────────────────────
 
@@ -39,6 +40,9 @@ function dress() {
   document.querySelectorAll('meta[name="theme-color"]').forEach(m => { m.content = PAPER[look] || PAPER[m.media.includes('dark') ? 'dark' : 'light']; });
 }
 
+/** Text as large as the phone is set to. */
+function scale() { const k = textScale(), root = document.documentElement; root.style.setProperty('--k', k); root.toggleAttribute('data-big', k >= 1.2); }
+
 const opened = countOpening(store);
 
 /** New figures arrive on their own time. While a finger is on the screen the drawing waits, so nothing changes under it. */
@@ -46,7 +50,9 @@ let down = false, owed = false;
 const arrive = () => { if (down) { owed = true; return; } owed = false; show({ keep: true }); };
 addEventListener('pointerdown', () => { down = true; }, true);
 ['pointerup', 'pointercancel'].forEach(t => addEventListener(t, () => { down = false; if (owed) setTimeout(arrive, 60); }, true));
-const sync = new Sync({ store, onChange: arrive, onRead: () => outbox.settled(), onRested: () => { if (sync.pair) bring(); }, digest: a => new Figures(a) });
+const sync = new Sync({ store, onChange: arrive, onRead: () => outbox.settled(), onRested: () => { if (sync.pair) bring(); }, digest: a => new Figures(a),
+  onNews: (was, is) => { const t = unused(new Figures(was), new Figures(is)); if (t && !outbox.open.some(q => q.what === 'limit' && q.start <= t.q.start)) outbox.tell(t); }      // the owner may have chosen another one for that month already, and it waits
+});
 
 // ── what is set here goes to the sheets ─────────────────────────────────────
 
@@ -60,13 +66,19 @@ const outbox = new Outbox({
   },
   onTold: list => { const all = outcomes(list); toast(`${all[0]}${all.length > 1 ? ' There is more at the top of the screen.' : ''}`, 10000); }
 });
+/** What to say when all has got through that waited, and nothing of it was worth a word. */
+const NOTHING = 'Nothing is waiting any more.';
 /** What to say when a try did not get through. */
-const notYet = () => toast(`Not in your sheets yet. ${outbox.error ? first(explain(outbox.error)) : ''}`, 5000);
+const missed = () => toast(`${capital(notYet(outbox.waiting))}. ${outbox.error ? first(explain(outbox.error)) : ''}`, 5000);
+/** Whether the sheets still say what is on the screen. While something is being taken back, or after some time, they may say something else. Then a choice goes to them also when it looks as if nothing had changed. */
+const known = () => !sync.old && !outbox.open.some(q => BACK.includes(q.what));
+/** The month that runs: just after midnight on the 1st the figures on the screen are still those of the last one. */
+const running = () => Math.max(F.month, monthOf(sync.day));
 /** The queue is open and still asks. Then the figures can wait, and what is named counts on the phone already. */
 const sorting = () => !!S.ask && (S.sheet === 'sort' || (S.sheet === 'name' && S.via === 'sort'));
 async function put(q) {
-  const quiet = sorting(), done = outbox.add(q); if (!quiet) toast(q.what === 'undo' ? 'Taking it back\u2026' : 'Saving\u2026', 60000);          // the queue says it next to the number of shops
-  if (!(await done) && outbox.open.includes(q)) notYet();
+  const quiet = sorting(), done = outbox.add(q); if (!quiet) underway(q.what === 'undo' ? 'Taking it back\u2026' : 'Saving\u2026');          // the queue says it next to the number of shops
+  if (!(await done) && outbox.open.includes(q)) missed();
   catchUp();
 }
 /** What was confirmed while the queue was open stands on top of older figures. Once the sorting is over, the sheets' own come. */
@@ -106,7 +118,7 @@ function figures() {
 }
 function fit() { const no = S.part === 'limit' || S.tab === 'goals' ? F.main : S.scope; S.month = Math.max(F.first(no), Math.min(F.month, S.month)); S.year = Math.max(yearOf(F.first(no)), Math.min(yearOf(F.month), S.year)); }
 
-const context = () => ({ f: F, s: S, sync: { ...sync.line, pair: sync.pair }, look, build: BUILD, after: [], do: act, badge, goal: starLine, stars: starTile, game, box: { waiting: outbox.waiting, told: outbox.told, behind: outbox.open.some(q => q.what !== 'look'), sending: !!outbox.busy, error: outbox.error ? explain(outbox.error) : '', kept: outbox.kept } });
+const context = () => ({ f: F, s: S, sync: { ...sync.line, pair: sync.pair }, look, build: BUILD, month: F && running(), after: [], do: act, badge, goal: starLine, stars: starTile, game, box: { waiting: outbox.waiting, told: outbox.told, behind: outbox.open.some(q => q.what !== 'look'), sending: !!outbox.busy, error: outbox.error ? explain(outbox.error) : '', kept: outbox.kept } });
 
 /** Which screen: a visitor in Safari, a phone without a pairing, a first visit, the connection check, or the app itself. */
 function place() {
@@ -119,8 +131,8 @@ function place() {
 /** New figures on the screen. Should this version not be able to show them after all, they go and the app says so, instead of standing still for good. */
 function show(how) { try { figures(); render(how); } catch (err) { console.error(err); sync.drop(); figures(); render(); } prove(); }
 
-function render({ keep = false } = {}) {
-  const at = place(), app = at === 'app', name = app ? S.tab : 'hello', el = $('#v-' + name), top = keep && el.classList.contains('on') ? el.scrollTop : 0, along = keep ? $('.chips', el)?.scrollLeft || 0 : 0, c = context(), focus = held();
+function render({ keep = false, from = null } = {}) {
+  const at = place(), app = at === 'app', name = app ? S.tab : 'hello', el = $('#v-' + name), top = keep && el.classList.contains('on') ? el.scrollTop : 0, along = keep ? $('.chips', el)?.scrollLeft || 0 : 0, c = context(), focus = from || held();
   document.querySelectorAll('.view').forEach(v => { v.classList.toggle('on', v === el); if (v !== el) v.innerHTML = ''; });      // one screen at a time, so no two things on the page share a name
   document.body.classList.toggle('busy', c.sync.state === 'busy');
   $('#tabs').hidden = !app;
@@ -134,6 +146,7 @@ function render({ keep = false } = {}) {
   else if (at === 'pair') { if (!(keep && $('#code'))) el.innerHTML = pairScreen({ text: S.code, busy: S.busy, problem: S.problem, again: S.renew }); }      // what is being typed stays
   else if (at === 'check') el.innerHTML = checkScreen(S.lines, { busy: S.checking });
   else el.innerHTML = waitScreen(c.sync);
+  $('h1', el)?.setAttribute('tabindex', '-1');
   el.scrollTop = top; chips(el, along);
   if (S.sheet && !app && S.sheet !== 'unpair') closeSheet();
   else if (S.sheet === 'name' && document.activeElement?.id === 'text') reach();                              // someone is typing
@@ -142,9 +155,15 @@ function render({ keep = false } = {}) {
 }
 
 /** A new drawing replaces the button that was just used. Whoever listens instead of looks must not lose their place because of that. */
-const placeOf = b => (b ? (b.id ? '#' + b.id : `[data-act="${b.dataset.act}"]${b.dataset.v == null ? '' : `[data-v="${CSS.escape(b.dataset.v)}"]`}`) : null);
-const held = () => placeOf(document.activeElement?.closest?.('[data-act],#chart,#sheetTitle'));
-function giveBack(where) { if (where && document.activeElement === document.body) $(where, S.sheet ? $('#sheet') : document)?.focus({ preventScroll: true }); }
+const placeOf = b => (b ? (b.tagName === 'H1' ? '.view.on h1' : b.id ? '#' + b.id : `[data-act="${b.dataset.act}"]${b.dataset.v == null ? '' : `[data-v="${CSS.escape(b.dataset.v)}"]`}`) : null);
+const held = () => placeOf(document.activeElement?.closest?.('[data-act],#chart,#sheetTitle,h1'));
+/** A closed panel keeps its last content, so a place is looked for only where something can be seen. */
+const inSight = where => [...document.querySelectorAll(where)].find(e => e.closest(S.sheet ? '#sheet' : '.view.on,#tabs'));
+/** What was used is often gone, because another page has come. Then its heading is the place to go on from. */
+function giveBack(where) {
+  if (!where || document.activeElement !== document.body) return;
+  for (const e of [inSight(where), $(S.sheet ? '#sheetTitle' : '.view.on h1')]) { e?.focus({ preventScroll: true }); if (document.activeElement !== document.body) return; }
+}
 
 /** The row of cards stays where it was pushed to, and the chosen one can be seen whole. */
 function chips(el, left) {
@@ -169,7 +188,7 @@ function reach() { $('#reach').innerHTML = reachText(F, S); $('#saveName').disab
 function closeSheet() {
   if (!S.sheet) return;
   S.sheet = null; $('#sheet').classList.remove('on'); $('#sheet').style.transform = ''; $('#scrim').classList.remove('on'); $('#views').inert = false; $('#tabs').inert = false;
-  if (opener) $(opener)?.focus({ preventScroll: true });
+  if (opener) (inSight(opener) || $('.view.on h1'))?.focus({ preventScroll: true });
   opener = null;
   setTimeout(catchUp);
 }
@@ -221,11 +240,13 @@ const stopCheck = () => { round++; S.checking = false; };
 
 // ── taps ────────────────────────────────────────────────────────────────────
 
-const go = change => { Object.assign(S, change); if (F) fit(); render({ keep: true }); };
-const fresh = change => { Object.assign(S, change); if (F) fit(); render(); };
+const go = change => { Object.assign(S, change); if (F) fit(); render({ keep: true, from: pressed }); };
+const fresh = (change, to) => { Object.assign(S, change); if (F) fit(); render({ from: to || pressed }); };
+let stood = 0;                                         // how far down Trends was when a category was opened
 
 const ACTS = {
   tab: v => { closeSheet(); fresh({ tab: v, cat: null, more: false }); },
+  all: () => fresh({ tab: 'activity', card: ALL, q: '', shown: 0 }),
   trend: v => fresh({ tab: 'trends', cat: null, more: false, period: 'month', month: F.month, part: v === 'limit' ? 'limit' : 'spending', ...(v === 'all' ? { scope: ALL } : {}) }),
   part: v => go({ part: v, more: false }),
   against: v => fresh({ tab: 'trends', cat: null, more: false, part: 'limit', period: 'month', month: +v }),
@@ -237,16 +258,19 @@ const ACTS = {
   chart: v => { go({ chart: v }); keepView(); },
   list: v => { go({ list: v, more: false }); keepView(); },
   more: () => go({ more: !S.more }),
-  cat: v => fresh({ cat: v || null }),
+  cat: v => {
+    const el = $('#v-trends'), was = S.cat; if (v) stood = el.scrollTop;
+    fresh({ cat: v || null }, !v && placeOf({ dataset: { act: 'cat', v: was } })); if (!v) el.scrollTop = stood;      // back to the line it was opened from
+  },
   card: v => go({ card: v, shown: 0 }),
-  shown: v => go({ shown: +v }),
-  sheet: v => { if (v === 'limit') { const next = F.coming(); Object.assign(S, { typed: asTyped(next ? next[1] : F.limit()), untouched: true, from: 'next' }); } openSheet(v); },
+  shown: v => { const n = document.querySelectorAll('#feed .li').length; go({ shown: +v }); document.querySelectorAll('#feed .li')[n]?.focus({ preventScroll: true }); },
+  sheet: v => { if (v === 'limit') { const k = running(), next = F.coming(k); Object.assign(S, { typed: asTyped(next ? next[1] : F.limit(k)), untouched: true, from: 'next' }); } openSheet(v); },
   close: () => closeSheet(),
   buy: v => { S.buy = v; S.naming = false; openSheet('buy'); },
   scope: v => { closeSheet(); go({ scope: v, more: false }); keepView(); },
   refresh: async () => {
     const good = await bring(), n = outbox.waiting.length;
-    if (good) toast(n ? `The figures are up to date, but ${plural(n, 'change')} ${n === 1 ? 'is' : 'are'} not in your sheets yet.` : 'Up to date', n ? 6000 : undefined); else if (sync.error && F) toast(`Not updated. ${first(explain(sync.error))}`);      // the rest stands at the top of the screen
+    if (good) toast(n ? `The figures are up to date, but ${plural(n, 'change')} ${n === 1 ? 'is' : 'are'} ${notYet(outbox.waiting)}.` : 'Up to date', n ? 6000 : undefined); else if (sync.error && F) toast(`Not updated. ${first(explain(sync.error))}`);      // the rest stands at the top of the screen
   },
   look: v => { look = v; store.set('look', v); dress(); outbox.add({ what: 'look', look: v }); render({ keep: true }); },
   screen: v => { closeSheet(); stopCheck(); fresh({ screen: v || null, lines: [] }); if (v === 'check') check(); else if (!F && !sync.refused) bring(); },
@@ -257,7 +281,7 @@ const ACTS = {
   amount: v => { S.typed = v; S.untouched = true; resheet(); },
   from: v => { S.from = v; resheet(); },
   setlimit: () => {
-    const q = limitChange(F, S), stays = `The limit stays at ${fmt(typed(S))}.`; closeSheet();
+    const q = limitChange(F, S, running(), known()), stays = `The limit stays at ${fmt(typed(S))}.`; closeSheet();
     if (q) put(q); else if (outbox.unsent && outbox.open.some(x => x.what === 'limit')) ACTS.send(); else toast(stays);      // the same once more, because it is not in the sheets yet
   },
   // a category for a shop
@@ -269,14 +293,14 @@ const ACTS = {
   savename: () => { const text = asRule(S.text); if (!reached(F, text).length) return; put({ what: 'shop', text, category: S.pick }); S.naming = false; nextShop(); openSheet(S.via); },
   leave: v => { put({ what: 'skip', text: v.toUpperCase() }); nextShop(); openSheet('sort'); },
   later: v => { S.later.push(v); nextShop(); openSheet('sort'); },
-  rename: v => { const r = F.row(S.buy), rule = r && ruleFor(F, r); S.naming = false; if (rule && rule[1] !== v) put({ what: 'shop', text: rule[0], category: v }); resheet(); },
+  rename: v => { const r = F.row(S.buy), rule = r && ruleFor(F, r); S.naming = false; if (rule && (rule[1] !== v || !known())) put({ what: 'shop', text: rule[0], category: v }); resheet(); },
   // the rest
-  setgoal: v => { if (v !== F.goal) put({ what: 'goal', category: v }); openSheet('settings'); },
-  send: async () => { toast('Saving\u2026', 60000); if (await sendNow()) { if (sync.old) sync.refresh(); } else notYet(); },
+  setgoal: v => { if (v !== F.goal || !known()) put({ what: 'goal', category: v }); openSheet('settings'); },
+  send: async () => { underway('Saving\u2026'); if (await sendNow()) { over(NOTHING); if (sync.old) sync.refresh(); } else missed(); },
   drop: async () => {
     if (!outbox.drop()) return toast('It is on its way right now. Wait a moment.');
-    if (!outbox.unsent) { toast('Baisa no longer tries it.'); sync.refresh(); return; }                    // an undo, for example: the figures show what became of it
-    toast(outbox.open.some(q => q.what === 'drop') ? 'Taking it back\u2026' : 'Saving\u2026', 60000); if (await sendNow()) catchUp(); else notYet();      // or what had to wait behind it goes now
+    if (!outbox.unsent) { toast('This phone no longer tries it. If part of it was done already, the rest follows by itself.', 7000); sync.refresh(); return; }      // an undo: the bridge finishes one that it has begun with, and the figures show what became of it
+    underway(outbox.open.some(q => q.what === 'drop') ? 'Taking it back\u2026' : 'Saving\u2026'); if (await sendNow()) { over(NOTHING); catchUp(); } else missed();      // or what had to wait behind it goes now
   },
   seen: () => outbox.seen(),
   undo: () => { if (F.last) put({ what: 'undo', of: F.last.id, name: F.last.what }); },
@@ -292,11 +316,13 @@ function nextShop() { S.ask = null; S.ask = asked(context())?.key ?? null; if (!
 function sendNow() { outbox.hurry(); const done = outbox.flush(); render({ keep: true }); return done; }
 function act(name, ...args) { return ACTS[name]?.(...args); }
 
-document.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b && !b.disabled) { pressed = placeOf(b); act(b.dataset.act, b.dataset.v); } });
-document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet(); else if (e.key === 'Enter' && e.target.id === 'text') e.target.blur(); });
-document.addEventListener('input', e => { if (e.target.id === 'text') { S.text = e.target.value; reach(); } });
+document.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b && !b.disabled) { pressed = placeOf(b); act(b.dataset.act, b.dataset.v); pressed = null; } });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet(); else if (e.key === 'Enter' && e.target.matches?.('#text,#q')) e.target.blur(); });
+document.addEventListener('touchmove', e => { const at = document.activeElement; if (at?.id === 'q' && !e.target.closest?.('.search')) at.blur(); }, { passive: true });      // scrolling through what was found closes the keyboard, as everywhere on the phone
+document.addEventListener('input', e => { if (e.target.id === 'text') { S.text = e.target.value; reach(); } else if (e.target.id === 'code' && readCode(e.target.value)) connect(); });      // a whole code is there: nothing more to press
 addEventListener('keydown', () => { document.documentElement.dataset.keys = ''; }, true);            // the ring around the focus is for those who use keys
 addEventListener('pointerdown', () => { delete document.documentElement.dataset.keys; }, true);
+showPresses();
 let turning; addEventListener('resize', () => { clearTimeout(turning); turning = setTimeout(() => { if (place() === 'app' && S.tab === 'trends') render({ keep: true }); }, 150); });
 
 /** update.js asks this before it switches to a newer version. When the app has just been left, only a request that is under way or a code in the box may hold it back. */
@@ -304,9 +330,14 @@ globalThis.baisaBusy = left => S.busy || !!outbox.busy || !!$('#code')?.value ||
 
 // ── start ───────────────────────────────────────────────────────────────────
 
-dress(); show();
+dress(); scale(); show();
+mendHeight($('#app'), () => { const v = $('.view.on'), y = v?.scrollTop; return () => { if (v) v.scrollTop = y; }; });
 if (sync.pair) bring();
-document.addEventListener('visibilitychange', () => { if (document.hidden) outbox.hurry(); else if (sync.pair && (sync.old || outbox.open.length)) bring(); });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) return outbox.hurry();
+  scale();
+  if (sync.pair && (sync.old || outbox.open.length)) bring();
+});
 addEventListener('online', () => { if (sync.pair && (sync.error || outbox.unsent)) bring(); });
 setInterval(() => {
   if (document.hidden || !sync.pair || sync.refused) return;

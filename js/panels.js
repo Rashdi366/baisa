@@ -4,7 +4,7 @@ import { amount, fmt, fmtShort, nice, niceHtml } from './format.js';
 import { icon, tile } from './look.js';
 import { rulesPanel as rules } from './play.js';
 import { scopeName } from './screens.js';
-import { choices, nameIt, SET_PANELS } from './set.js';
+import { choices, nameIt, notYet, SET_PANELS } from './set.js';
 import { clock, dayName, monthName, WEEKDAY, weekday, parts } from './time.js';
 import { esc, head, moment } from './ui.js';
 
@@ -35,7 +35,7 @@ function settings(c) {
   ${choices(c)}
   <div class="kv"><span>Look</span><span class="ctl" role="group" aria-label="Look">${choice('auto', 'Like the phone')}${choice('dark', 'Dark')}${choice('light', 'Light')}</span></div>
   <h3 class="hd">Your sheets</h3>
-  <div>${kv('Complete up to', at(f.status.to))}${kv('Last bank email', at(f.status.mail))}${kv('Email script', f.status.update == null ? '\u2013' : `last round ${at(f.status.update)}`)}${kv('Last problem', esc(f.status.problem || 'None'))}</div>
+  <div>${kv('Complete up to', at(f.status.to))}${kv('Last bank email', at(f.status.mail))}${kv('Email script', f.status.update == null ? '\u2013' : `last update ${at(f.status.update)}`)}${kv('Last problem', esc(f.status.problem || 'None'))}</div>
   <h3 class="hd">This phone</h3>
   <div>${kv('Paired since', esc(moment(sync.pair.since)))}${kv('Version', `app ${build}, bridge ${esc(c.f.build ?? '')}`)}</div>
   <div class="btns" style="margin-top:8px"><button class="btn" data-act="screen" data-v="check">Connection check</button><button class="btn" data-act="sheet" data-v="unpair">Unpair</button></div>`;
@@ -43,7 +43,7 @@ function settings(c) {
 
 /** The question before this phone forgets the code. It must also work when there are no figures. */
 const unpair = c => `${head('Forget the code on this phone?')}
-  <p class="sub">You need a new code to use Baisa here again. Your sheets do not change.</p>${c.box.waiting.length ? `<div class="note bad">What is not in your sheets yet would be lost: ${esc(c.box.waiting.map(w => w.words).join(', '))}.</div>` : ''}
+  <p class="sub">You need a new code to use Baisa here again. Your sheets do not change.</p>${c.box.waiting.length ? `<div class="note bad">What is ${notYet(c.box.waiting)} would be lost: ${esc(c.box.waiting.map(w => w.words).join(', '))}.</div>` : ''}
   <div class="btns"><button class="btn" data-act="forget">Forget it</button><button class="btn pri" data-act="close">Keep it</button></div>`;
 
 export const PANELS = { scope, buy, settings, unpair, rules, ...SET_PANELS };

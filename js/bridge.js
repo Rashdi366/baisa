@@ -1,9 +1,11 @@
 // Talking to the bridge: the small script in the owner's own spreadsheet.
 // Its address and the key come from the pairing code. Neither is part of this app's files.
 
-/** kind: offline, unreachable, down, slow, garbled, strange, or the bridge's own word: key, request, busy, wait, failed. */
+/** kind: offline, unreachable, down, slow, garbled, strange, or the bridge's own word: key, request, busy, wait, failed. unsent: the request never left the phone. */
 export class BridgeError extends Error {
-  constructor(kind, text) { super(text || kind); this.name = 'BridgeError'; this.kind = kind; }
+  constructor(kind, text, unsent = false) { super(text || kind); this.name = 'BridgeError'; this.kind = kind; this.unsent = unsent; }
+  /** Nothing can have come of the request. After any other one it may be that only the answer got lost. */
+  get idle() { return this.unsent || ['busy', 'key', 'request'].includes(this.kind); }
 }
 
 const CODE = /^baisa1\.([A-Za-z0-9_-]{20,200})\.([0-9a-f]{64})$/;
@@ -22,7 +24,7 @@ export function addressOf(id, here = globalThis.location) {
 
 /** Sends one message and returns the bridge's answer. Throws a BridgeError when there is none, or when the bridge says no. */
 export async function ask(id, message, { wait = 40000, fetcher = globalThis.fetch, here } = {}) {
-  const stop = new AbortController(), timer = setTimeout(() => stop.abort(), wait);
+  const stop = new AbortController(), timer = setTimeout(() => stop.abort(), wait), offline = () => globalThis.navigator?.onLine === false, unsent = offline();
   let res, text;
   try {
     res = await fetcher(addressOf(id, here), {
@@ -34,7 +36,7 @@ export async function ask(id, message, { wait = 40000, fetcher = globalThis.fetc
     text = await res.text();
   } catch {
     if (stop.signal.aborted) throw new BridgeError('slow');
-    throw new BridgeError(globalThis.navigator?.onLine === false ? 'offline' : 'unreachable');
+    throw offline() ? new BridgeError('offline', '', unsent) : new BridgeError('unreachable');
   } finally {
     clearTimeout(timer);
   }

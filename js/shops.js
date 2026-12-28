@@ -36,14 +36,14 @@ export function ruleText(f, name) {
   return names.find(fits) || w.flatMap((x, i) => w.slice(i).map((y, n) => w.slice(i, i + n + 1).join(' '))).filter(fits).sort((a, b) => b.length - a.length)[0] || up(name).slice(0, 60);
 }
 
-/** Every shop without a category, one entry per shop: those of the main card first, then the largest amounts. left: the owner wants it left as it is. Purchases without a name are not among them, because a rule for them would catch every such purchase from then on. */
+/** Every shop without a category, one entry per shop: those of the main card first, then the largest amounts. own: what of it was paid with the main card. left: the owner wants it left as it is. Purchases without a name are not among them, because a rule for them would catch every such purchase from then on. */
 export const unsorted = f => f.keep('unsorted', () => {
   const out = new Map(), left = new Set(f.skipped.map(shopKey));
   f.rows.forEach(r => {
     if (r.cat !== TO_CONFIRM || nameless(r.shop)) return;
-    const name = f.nameOf(r.shop), key = shopKey(name), o = out.get(key) || { key, name, n: 0, amt: 0, last: 0, cards: new Set(), left: false };
+    const name = f.nameOf(r.shop), key = shopKey(name), o = out.get(key) || { key, name, n: 0, amt: 0, own: 0, last: 0, cards: new Set(), left: false };
     if (left.has(key) || left.has(shopKey(r.shop))) o.left = true;                     // only this shop, not every name that happens to contain it
-    if (r.amt > 0) o.n++; o.amt += r.amt; o.last = Math.max(o.last, r.day); o.cards.add(r.card); out.set(key, o);
+    if (r.amt > 0) o.n++; o.amt += r.amt; if (r.card === f.main) o.own += r.amt; o.last = Math.max(o.last, r.day); o.cards.add(r.card); out.set(key, o);
   });
   return [...out.values()].map(o => ({ ...o, main: o.cards.has(f.main), cards: f.cards.map(c => c.no).filter(no => o.cards.has(no)) })).sort((a, b) => b.main - a.main || b.amt - a.amt || (a.key < b.key ? -1 : 1));
 });

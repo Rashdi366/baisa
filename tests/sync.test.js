@@ -39,11 +39,18 @@ test('figures kept by an older version do not stop the app: they go, the pairing
   assert.equal(await a.sync.refresh(), true); assert.equal(a.asked[0].seen, undefined); assert.equal(a.sync.answer.cards.length, 2);
   a.sync.drop(); assert.equal(a.sync.answer, null); assert.deepEqual(a.sync.pair, PAIR); assert.equal(a.sync.line.failed, true); assert.match(a.sync.line.problem, /older than the script/);
 });
-test('the email script\'s last round comes along even when the figures are the same', async () => {
+test('the time of the email script\'s last update comes along even when the figures are the same', async () => {
   let n = 0; const a = make(async m => (n++ ? { ok: true, build: 2, same: true, seen: m.seen, now: { day: D(2027, 1, 3), minute: 700 }, status: { update: 9, mail: 8, to: 7, problem: 'New' } } : sample())); await a.sync.refresh(); await a.sync.refresh(); assert.equal(a.sync.answer.status.problem, 'New'); assert.equal(a.sync.answer.cards.length, 2);
 });
 test('a phone that was unpaired while the answer was on its way keeps nothing', async () => {
   const a = make(async (m, c) => { c.sync.forget(); return sample(); }); assert.equal(await a.sync.refresh(), false); assert.equal(a.sync.answer, null); assert.equal(a.store.m.size, 0);
+});
+test('today goes on by the clock of the sheets, also while the figures are still those of last night', async () => {
+  const a = make(async () => sample({ edit: x => { x.now = { day: D(2026, 12, 31), minute: 1435 }; } })); assert.equal(a.sync.day, null); await a.sync.refresh(); const at = a.at, on = ms => { a.at = at + ms; return a.sync.day; };
+  assert.equal(on(0), D(2026, 12, 31)); assert.equal(on(4 * 60000), D(2026, 12, 31)); assert.equal(on(5 * 60000), D(2027, 1, 1)); assert.equal(on(3 * 86400000), D(2027, 1, 3)); assert.equal(on(-86400000), D(2026, 12, 31), 'a clock that was put back'); assert.equal(on(100 * 86400000), D(2026, 12, 31), 'or that is wrong by months');
+});
+test('other figures are announced together with those from before, the same ones and the first ones are not', async () => {
+  const news = []; let n = 0; const a = make(async m => (++n === 2 ? { ok: true, build: 2, same: true, seen: m.seen, now: { day: D(2027, 1, 3), minute: 700 } } : sample({ edit: x => { x.goal = 'round ' + n; } }))); a.sync.onNews = (was, is) => news.push([was.goal, is.goal]); for (let i = 0; i < 3; i++) await a.sync.refresh(); assert.deepEqual(news, [['round 1', 'round 3']]);
 });
 test('a full phone still shows the figures, and says that it cannot keep them', async () => {
   const a = make(async () => sample()); a.store.full = true; assert.equal(await a.sync.refresh(), true); assert.ok(a.sync.answer); assert.match(a.sync.line.problem, /no room/);

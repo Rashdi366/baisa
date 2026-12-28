@@ -15,6 +15,7 @@ const RUNS = [3, 7, 14], MONTH_DAYS = 15;
 export function standing(f, k = f.month) {
   const total = f.total(f.main, k), limit = f.limit(k), running = k === f.month;
   if (f.lost(f.main, k)) return { key: 'warn', label: 'Not known', sign: '?' };
+  if (running && !f.known(f.main, k)) return { key: 'warn', label: 'Not known yet', sign: '?' };
   if (total > top(f, k) + 1e-9) return { key: 'crit', label: 'Over the limit', sign: '\u2715' };
   if (total > limit + 1e-9) return { key: 'serious', label: 'Slightly over', sign: '!' };
   if (running && total > pace(f, k) + 1e-9) return { key: 'warn', label: 'Ahead of pace', sign: '!' };

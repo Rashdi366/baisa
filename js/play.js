@@ -25,14 +25,14 @@ function dots(f, log, key, [yes, no]) {
 /** A goal of the week. The tick comes when enough days are over; one that counts on today says so. */
 const bar = (label, { sure, n }, of, day) => `<div class="goal"><div class="gt"><span>${label}</span><span>${sure > of ? `\u2713 ${sure} days` : sure === of ? `\u2713 ${of} of ${of}` : `${n} of ${of}${n > sure ? ` with ${day}` : ''}`}</span></div><div class="pb" aria-hidden="true"><i style="width:${at(n / of)}"></i></div></div>`;
 
-export const badge = c => { const l = level(points(c.f).total); return `<button class="pill" data-act="tab" data-v="goals" aria-label="Level ${l.n}. Open goals"><span style="color:var(--game)" aria-hidden="true">\u2605</span>Level ${l.n}</button>`; };
+export const badge = c => { const l = level(points(c.f).total); return `<button class="pill" data-act="tab" data-v="goals" aria-label="Level ${l.n}. Open goals"><span style="color:var(--game-text)" aria-hidden="true">\u2605</span>Level ${l.n}</button>`; };
 export const starLine = c => { const r = reachable(c.f); return `<div class="gl"><span aria-hidden="true">${starRow(r.stars, true)}</span><span>${esc(r.text)}</span></div>`; };
 export const starTile = (c, k) => { const n = stars(c.f, k); return ['Stars', starRow(n), unknown(c.f, k) || ['none', 'below your usual', 'slightly over', 'within the limit'][n]]; };
 /** Why a month before this one has no stars yet, or nothing when it is complete. */
 const unknown = (f, k) => (f.lost(f.main, k) ? 'not known' : !f.closed(f.main, k) ? 'not complete yet' : '');
 
 /** Figures from another day are about that day, not about today. */
-const words = ({ f, sync }) => (sync.today ? { on: 'today', for: 'for today', of: "today's", so: 'Today', it: 'today' } : { on: `on ${dayName(f.today)}`, for: `for ${dayName(f.today)}`, of: "that day's", so: 'That day', it: 'that day' });
+const words = ({ f, sync }) => (sync.today ? { on: 'today', for: 'for today', of: "Today's", so: 'Today', it: 'today' } : { on: `on ${dayName(f.today)}`, for: `for ${dayName(f.today)}`, of: "That day's", so: 'That day', it: 'that day' });
 
 function todayCard(c) {
   const { f } = c, w = words(c), t = dayLog(f).at(-1), known = t.kept != null, against = t.aim && t.aim.what !== 'the limit' ? ` It is measured against ${t.aim.what}, ${fmt(t.aim.value)}.` : '', date = dateIn(f.today);
@@ -40,7 +40,7 @@ function todayCard(c) {
   if (f.lost(f.main, f.month)) body = `<h2>Safe to spend ${w.on}</h2><div class="sub" style="margin-top:4px">Not known, because the tab for ${monthName(f.month)} is missing.</div>`;
   else if (!t.left) body = `<h2>Nothing left ${w.for}</h2><div class="sub" style="margin-top:4px">${monthName(f.month)} ${t.aim ? `has reached ${t.aim.what}` : 'is past its last star'}, so only a day without spending counts as kept. ${!known ? missing(f) : t.spend > 0 ? `${w.so} so far: ${fmt(t.spend)}.` : `Nothing spent ${w.it} so far.`}</div>`;
   else if (!known) body = `<h2>Safe to spend ${w.on}</h2><div class="v">${amount(t.share)}</div><div class="sub">At most. ${missing(f)}</div>`;
-  else body = `<h2>Safe to spend ${w.on}</h2><div class="v">${amount(t.share)}</div><div class="sub">${t.kept ? `Spent ${fmt(t.spend)} so far, ${fmt(t.share - t.spend)} to go.${against || ' Stay under it and the day is kept.'}` : `Spent ${fmt(t.spend)} so far, ${fmt(t.spend - t.share)} over ${w.of} share.${against}`}</div>`;
+  else body = `<h2>${t.kept ? `Safe to spend ${w.on}` : `${w.of} share was`}</h2><div class="v">${amount(t.share)}</div><div class="sub">${t.kept ? `Spent ${fmt(t.spend)} so far, ${fmt(t.share - t.spend)} to go.${against || ' Stay under it and the day is kept.'}` : `Spent ${fmt(t.spend)} so far, ${fmt(t.spend - t.share)} over it.${against}`}</div>`;
   return `<section class="card todayc">${ring(t.share > 0 ? t.spend / t.share : t.spend > 0 ? 1 : 0, t.kept === false ? 'var(--serious)' : 'var(--series)', date)}<div>${body}</div></section>`;
 }
 const missing = f => `Purchases after ${goesTo(f, f.main)} are not in the sheets yet.`;

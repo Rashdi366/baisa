@@ -17,6 +17,10 @@ const TOLD = 60;
 const about = q => (NAMES.includes(q.what) ? 'name ' + q.text.toUpperCase() : BACK.includes(q.what) ? q.what + ' ' + q.of : q.what);
 /** Two changes about the same thing: the earlier one no longer matters. A limit for December still does when one from January comes after it, and so does one that was set the day before: that day was measured against it. */
 const replaces = (later, earlier) => about(later.q) === about(earlier.q) && !(later.q.what === 'limit' && (later.q.start > earlier.q.start || dayAt(later.at) !== dayAt(earlier.at)));
+/** Whether there is nothing left to read about t once q has been set. A word about the limit for January still matters when one from February is set. */
+const settles = (q, t) => about(t) === about(q) && !(q.what === 'limit' && q.start > t.start);
+/** Whether what waits is about the same thing as something that is given up. */
+const touches = (q, gone) => !gone.about || about(q) === gone.about;
 /** Whether the bridge notes it under its id, so that it can be asked for later. */
 const traced = q => !BACK.includes(q.what) && q.what !== 'look';
 
@@ -34,7 +38,7 @@ export class Outbox {
   /**
    * send(what, changes, more) resolves once the bridge has confirmed them, with { figures: they came along with the answer, refused: [{ id, text }], notes: [{ id, text }]: done, but there is something to say about it }. more: the figures are not needed yet.
    * hold(): the owner is still sorting. Then the next names gather until some time after the last ones went out, because Google counts how often the sheets are written to.
-   * onChange: something about the list has changed. onSaved(changes). onTold([{ q, text, done }]): what the sheets turned down, or did with a remark.
+   * onChange: something about the list has changed. onSaved(changes). onTold([{ q, text, done }]): what the sheets turned down, or did with a remark. how: another word for what became of it.
    */
   constructor({ store, send, hold = () => false, pace = 10000, onChange = () => {}, onSaved = () => {}, onTold = () => {}, newId = () => crypto.randomUUID(), now = Date.now, later = setTimeout }) {
     Object.assign(this, { store, send, hold, pace, onChange, onSaved, onTold, newId, now, later: (job, ms) => later(job, ms) });
@@ -51,14 +55,14 @@ export class Outbox {
   get open() { return this.list.map(e => e.q); }
   /** The same for the figures, each with the time it was set. */
   get changes() { return this.list.map(e => ({ ...e.q, at: e.at })); }
-  /** What waits, for the owner to see. back: it takes something back. tried: it has been sent before. The look goes along quietly. */
-  get waiting() { return this.list.filter(e => !e.saved && e.q.what !== 'look').map(e => ({ words: say(e.q), problem: e.problem || '', back: BACK.includes(e.q.what), tried: (e.tries || 0) > (this.sending.includes(e) ? 1 : 0) })); }
+  /** What waits, for the owner to see. back: it takes something back. stays: it cannot be given up, because it is a giving up itself. tried: it has been sent before. maybe: it may be in the sheets, and only the answer got lost. The look goes along quietly. */
+  get waiting() { return this.list.filter(e => !e.saved && e.q.what !== 'look').map(e => ({ words: say(e.q), problem: e.problem || '', back: BACK.includes(e.q.what), stays: e.q.what === 'drop', tried: (e.tries || 0) > (this.sending.includes(e) ? 1 : 0), maybe: !!e.maybe })); }
   get unsent() { return this.list.some(e => !e.saved); }
 
   /** Notes a change and sends it. True when it is in the sheets. */
   async add(q) {
     const e = { id: this.newId(), at: this.time(), q };
-    this.list = this.list.concat([e]); this.hear(this.told.filter(t => about(t.q) !== about(q)));
+    this.list = this.list.concat([e]); this.hear(this.told.filter(t => !settles(q, t.q)));
     if (!this.prune()) this.changed();
     await this.flush();
     if (!e.saved && this.list.includes(e) && !this.error && !e.problem) await this.flush();        // it was noted just as the round before ended
@@ -90,21 +94,24 @@ export class Outbox {
       await this.gather(left()[0]);
       const [first] = left(); if (!first) break;                                                    // given up in the meantime
       const what = first.q.what, group = this.sending = TOGETHER.includes(what) ? left().filter(e => e.q.what === what).slice(0, MOST) : [first], here = () => group.filter(e => this.list.includes(e));      // nothing is left of it when the phone was unpaired in the meantime
-      group.forEach(e => { tried.add(e); e.tries = (e.tries || 0) + 1; }); this.keep();               // noted before it goes: should the app be closed now, something of it may be in the sheets
+      const before = group.map(e => !!e.maybe);
+      group.forEach(e => { tried.add(e); e.tries = (e.tries || 0) + 1; e.maybe = true; }); this.keep();      // noted before it goes: should the app be closed now, something of it may be in the sheets
       if (NAMES.includes(what)) this.last = this.now();
       try {
-        const got = await this.send(what, group.map(({ id, at, q: { what: _, ...rest } }) => ({ id, at, ...rest })), this.hold() || left().length > 0);
+        const got = await this.send(what, group.map(({ id, at, q: { what: _, about: __, ...rest } }) => ({ id, at, ...rest })), this.hold() || left().length > 0);
         this.sending = []; this.answered(here(), got);
       } catch (err) {
         if (!here().length) continue;
         const kind = err instanceof BridgeError ? err.kind : 'failed';
         if (!(err instanceof BridgeError)) console.error(err);
         this.error = err;
+        if (err.idle) { group.forEach((e, i) => { e.maybe = before[i]; }); this.keep(); }
         if (!ONLY_THIS.includes(kind)) return false;
         here().forEach(e => { e.problem = err.message && err.message !== kind ? err.message : 'Your spreadsheet could not do that.'; }); this.changed();
-        if (BACK.includes(what)) return false;                                                       // what comes after it counts on it
+        if (what === 'undo') return false;                                                           // what comes after it counts on it
         this.sending = []; this.prune();                                                             // one that the owner has replaced in the meantime holds nothing up
-        if (here().length) left().filter(e => e.q.what === what).forEach(e => tried.add(e));         // the same kind goes in the order it was set: a limit for this month that came late would push out the one for the next, and of two names that fit a shop the first line counts
+        const behind = what === 'drop' ? e => here().some(x => touches(e.q, x.q)) : e => here().length > 0 && e.q.what === what;      // the same kind goes in the order it was set: a limit for this month that came late would push out the one for the next, and of two names that fit a shop the first line counts. Something that is being given up holds up only what is about the same thing
+        left().filter(behind).forEach(e => tried.add(e));
       } finally { this.sending = []; this.prune(); }
     }
     return !this.unsent;
@@ -112,17 +119,17 @@ export class Outbox {
   /** What the bridge has said about the changes that were sent. */
   answered(mine, { figures, refused, notes = [] }) {
     const why = new Map([...notes, ...refused].map(r => [r.id, r.text])), no = new Set(refused.map(r => r.id)), saved = mine.filter(e => !no.has(e.id)), lost = mine.filter(e => no.has(e.id));
-    saved.forEach(e => { e.saved = true; delete e.problem; delete e.instead; });
+    saved.forEach(e => { e.saved = true; delete e.problem; delete e.instead; delete e.maybe; });
     this.list = this.list.flatMap(e => (lost.includes(e) ? this.backs(e, e.tries > 1, true) : figures && e.saved ? [] : [e]));      // the figures were read after these changes, so they have them and everything before them
-    const said = mine.filter(e => why.has(e.id) && e.q.what !== 'look').map(e => ({ q: e.q, text: why.get(e.id), done: e.saved === true })), known = saved.filter(e => !e.auto).map(e => e.q);
+    const said = mine.filter(e => why.has(e.id) && e.q.what !== 'look' && !e.auto).map(e => ({ q: e.q, text: why.get(e.id), done: e.saved === true })), known = saved.filter(e => !e.auto).map(e => e.q);
     if (said.length) this.hear([...this.told, ...said].slice(-TOLD));
     if (mine.length) this.changed();
     if (known.length) this.onSaved(known);
     if (said.length) this.onTold(said);
   }
-  /** What to send when a change is given up: nothing of it may stay in the sheets, nor of those it took the place of. Its request may have got there, and only the answer not. auto: the owner need not hear of it. */
+  /** What to send when a change is given up: nothing of it may stay in the sheets, nor of those it took the place of. Its request may have got there, and only the answer not. auto: the owner need not hear of it. Of those it took the place of the owner has not heard in any case. */
   backs(e, sent, auto) {
-    return [...(e.instead || []), ...(sent && traced(e.q) ? [{ id: e.id, name: say(e.q) }] : [])].map(({ id, name }) => ({ id: this.newId(), at: this.time(), q: { what: 'drop', of: id, name }, ...(auto ? { auto } : {}) }));
+    return [...(e.instead || []).map(x => ({ ...x, auto: true })), ...(sent && traced(e.q) ? [{ id: e.id, name: say(e.q), auto }] : [])].map(x => ({ id: this.newId(), at: this.time(), q: { what: 'drop', of: x.id, name: x.name, about: about(e.q) }, ...(x.auto ? { auto: true } : {}) }));
   }
   gather(next) {
     const ms = NAMES.includes(next.q.what) && this.hold() ? this.last + this.pace - this.now() : 0;
@@ -133,13 +140,15 @@ export class Outbox {
 
   /** The figures were read again, and nothing was being sent meanwhile: whatever was confirmed before is in them. */
   settled() { if (this.list.some(e => e.saved)) { this.list = this.list.filter(e => !e.saved); this.changed(); } }
-  /** Gives up what the sheets could not do, and says how many changes that were. What only waits for a connection stays, and so does what is on its way right now. */
+  /** Gives up what the sheets could not do, and says how many changes that were. What only waits for a connection stays, and so does what is on its way right now. A giving up is never given up: part of the change would stay in some of the files. */
   drop() {
-    const gone = this.list.filter(e => e.problem && !this.sending.includes(e));
+    const gone = this.list.filter(e => e.problem && !this.sending.includes(e) && e.q.what !== 'drop');
     if (gone.length) { this.list = this.list.flatMap(e => (gone.includes(e) ? this.backs(e, true) : [e])); this.error = null; this.changed(); }
     return gone.length;
   }
   hear(told) { if (told.length === this.told.length && told.every((t, i) => t === this.told[i])) return; this.told = told; if (told.length) this.store.set('told', told); else this.store.remove('told'); }
+  /** Something else that the owner has to read: { q, text, done, how }. */
+  tell(t) { this.hear([...this.told, t].slice(-TOLD)); }
   /** The owner has read what the sheets said. */
   seen() { this.hear([]); this.onChange(); }
   /** Gives up everything. */

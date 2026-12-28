@@ -16,10 +16,10 @@ export const installScreen = () => `<div class="hello">${MARK}
   <div class="btns"><button class="btn" data-act="here">Use it in the browser instead</button></div>
 </div>`;
 
-/** Paired, but no figures on this phone yet. line: how the first fetch is doing. */
-export const waitScreen = line => `<div class="hello">${MARK}
-  <h1>${line.problem ? 'No figures yet' : 'Reading your sheets'}</h1>
-  ${line.problem ? `<div class="note bad" role="alert">${esc(line.problem)}</div><div class="btns" style="margin-top:0">${line.refused ? '<button class="btn" data-act="screen" data-v="check">Connection check</button><button class="btn pri" data-act="newcode">Enter a new code</button>' : '<button class="btn" data-act="screen" data-v="check">Connection check</button><button class="btn pri" data-act="refresh">Try again</button>'}</div>` : '<p role="status">The first time takes a few seconds.</p><div class="spin" aria-hidden="true"></div>'}
+/** Paired, but no figures on this phone yet. How the first fetch is doing; while it is tried again, the reason why the last one failed is gone. */
+export const waitScreen = ({ state, refused, problem: last }, problem = state === 'busy' ? '' : last) => `<div class="hello">${MARK}
+  <h1>${problem ? 'No figures yet' : 'Reading your sheets'}</h1>
+  ${problem ? `<div class="note bad" role="alert">${esc(problem)}</div><div class="btns" style="margin-top:0">${refused ? '<button class="btn" data-act="screen" data-v="check">Connection check</button><button class="btn pri" data-act="newcode">Enter a new code</button>' : '<button class="btn" data-act="screen" data-v="check">Connection check</button><button class="btn pri" data-act="refresh">Try again</button>'}</div>` : '<p role="status">The first time takes a few seconds.</p><div class="spin" aria-hidden="true"></div>'}
 </div>`;
 
 /** state: { text: what is in the box, busy, problem, again: this phone was paired before, so there is a way back } */
@@ -27,7 +27,7 @@ export const pairScreen = ({ text = '', busy = false, problem = '', again = fals
   <h1>${again ? 'Enter a new code' : 'Connect your spreadsheet'}</h1>
   <ol class="steps card">
     <li><span>In Google Sheets, open <b>Monthly Spending Tracker - App</b> and go to the tab <b>Phone</b>.</span></li>
-    <li><span>Tick the box and wait until the code is there.</span></li>
+    <li><span>Tick the box and wait until the code is there. If none comes, tick it on a computer.</span></li>
     <li><span>Copy the code, come back here and tap <b>Paste</b>.</span></li>
   </ol>
   <label class="sub" for="code">Pairing code</label>

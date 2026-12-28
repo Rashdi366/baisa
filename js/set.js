@@ -25,21 +25,29 @@ export function press(text, key) {
 }
 /** What the keypad shows when it opens: the limit as it stands, or the one that is to come. */
 export const asTyped = v => fmtShort(v).replace(/,/g, '');
-/** The change to send for what is on the keypad, or null when everything stays as it is. */
-export function limitChange(f, s) {
-  const value = typed(s), next = f.coming(), start = firstDay(s.from === 'now' ? f.month : f.month + 1), now = s.from === 'now' ? f.limit() : f.limit(f.month + 1);
-  return value === now && (s.from !== 'now' || !next) ? null : { what: 'limit', start, limit: value };
+/** The change to send for what is on the keypad, or null when everything stays as it is. k: the month that runs. sure: whether the sheets still say what the figures say. If not, it goes in any case. */
+export function limitChange(f, s, k = f.month, sure = true) {
+  const value = typed(s), next = f.coming(k), start = firstDay(s.from === 'now' ? k : k + 1), now = s.from === 'now' ? f.limit(k) : f.limit(k + 1);
+  return sure && value === now && (s.from !== 'now' || !next) ? null : { what: 'limit', start, limit: value };
+}
+/**
+ * A limit from the app that was to come and that the sheet has not used, because another one was typed into it before the month began. Then: what to tell the owner, otherwise null.
+ * was, is: the figures before and after. The bridge names it with every answer until a newer one takes its place, so it is told with the first figures in which it is no longer to come.
+ */
+export function unused(was, is) {
+  const next = was.coming(), no = is.missed; if (!next || !no || next[0] !== no[0] || next[1] !== no[1]) return null;
+  return { q: { what: 'limit', start: firstDay(no[0]), limit: no[1] }, how: 'Not used', done: true, text: `Another limit, ${fmt(is.limit(no[0]))}, was typed into your sheet in the meantime, and that one counts.` };
 }
 function limit(c) {
-  const { f, s } = c, value = typed(s), next = f.month + 1, p = s.typed.split('.'), n = Math.max(0, f.month - f.first(f.main)), totals = Array.from({ length: Math.min(11, n) }, (_, i) => f.total(f.main, f.month - 1 - i));
-  const within = totals.filter(v => v <= value).length, slightly = totals.filter(v => v > value && v <= round3(value * (1 + f.slight))).length, usual = f.usual(f.main), now = f.limit();
+  const { f, s } = c, k = c.month ?? f.month, value = typed(s), next = k + 1, p = s.typed.split('.'), totals = Array.from({ length: 11 }, (_, i) => f.month - 1 - i).filter(k => k >= f.first(f.main) && f.closed(f.main, k)).map(k => f.total(f.main, k));
+  const within = totals.filter(v => v <= value).length, slightly = totals.filter(v => v > value && v <= round3(value * (1 + f.slight))).length, usual = f.usual(f.main), now = f.limit(k);
   const shown = p.length > 1 ? `${esc(p[0] || '0')}<span class="f">.${esc(p[1])}<span class="g">${'000'.slice(p[1].length)}</span></span>` : `${esc(p[0] || '0')}<span class="f g">.000</span>`;
   const round = [...new Set([-50, -20, 0, 20, 50].map(d => Math.max(10, Math.round(now / 10) * 10 + d)))];
   return `${head('Monthly limit')}<div class="sub">For card ${esc(f.main)}. The other cards have no limit.</div>
     <div class="limval" role="status"><span class="vh">${fmt(value)}</span><span aria-hidden="true"><small>OMR</small>${shown}</span></div>
     <div class="chips mid" role="group" aria-label="Round amounts">${round.map(v => `<button class="chip${value === v ? ' on' : ''}" aria-pressed="${value === v}" data-act="amount" data-v="${v}">${v}</button>`).join('')}</div>
     <div class="note">${value > 0 && totals.length ? `At ${fmtShort(value)}, ${within} of your last ${plural(totals.length, 'month')} would have been within the limit and ${slightly} slightly over. ` : ''}${usual ? `A usual month comes to ${fmt(usual)}.` : ''}</div>
-    <div class="seg" role="group" aria-label="When it starts"><button class="${s.from === 'next' ? 'on' : ''}" aria-pressed="${s.from === 'next'}" data-act="from" data-v="next">From 1 ${monthName(next)}</button><button class="${s.from === 'now' ? 'on' : ''}" aria-pressed="${s.from === 'now'}" data-act="from" data-v="now">${monthName(f.month)} too</button></div>
+    <div class="seg" role="group" aria-label="When it starts"><button class="${s.from === 'next' ? 'on' : ''}" aria-pressed="${s.from === 'next'}" data-act="from" data-v="next">From 1 ${monthName(next)}</button><button class="${s.from === 'now' ? 'on' : ''}" aria-pressed="${s.from === 'now'}" data-act="from" data-v="now">${monthName(k)} too</button></div>
     <div class="keys">${['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0'].map(k => `<button data-act="key" data-v="${k}"${k === '.' ? ' aria-label="Point"' : ''}>${k}</button>`).join('')}<button data-act="key" data-v="del" aria-label="Delete">${icon('del')}</button></div>
     <div class="btns act"><button class="btn pri" data-act="setlimit" ${value > 0 ? '' : 'disabled'}>Set limit</button></div>`;
 }
@@ -48,8 +56,10 @@ function limit(c) {
 
 /** Who the queue asks about: the shops of the main card first, and the others only when the owner goes on with them. */
 export const queue = c => waiting(c.f).filter(x => c.s.others || x.main);
+/** What can be said about changes that wait. After some mishaps nobody knows: the change may be in the sheets, and only the answer got lost. */
+export const notYet = wait => (wait.some(w => w.maybe) ? 'not confirmed yet' : 'not in your sheets yet');
 /** Next to the number of shops: how far the saving is. The queue goes on meanwhile. */
-const saving = c => { const n = c.box.waiting.length; return !n ? '' : c.box.sending ? ` \u00b7 saving ${n}\u2026` : ` \u00b7 ${n} not in your sheets yet`; };
+const saving = c => { const n = c.box.waiting.length; return !n ? '' : c.box.sending ? ` \u00b7 saving ${n}\u2026` : ` \u00b7 ${n} ${notYet(c.box.waiting)}`; };
 export function asked(c) { const open = queue(c).filter(x => !c.s.later.includes(x.key)); return open.find(x => x.key === c.s.ask) || open[0] || null; }
 
 function sort(c) {
@@ -101,15 +111,15 @@ export function nameIt(c, r) {
 const line = (act, v, title, under, value = '') => `<button class="li" data-act="${act}" data-v="${esc(v)}"><span class="tx"><span class="nm">${title}</span><span class="ds">${under}</span></span>${value === '' ? '' : `<span class="am small">${value}</span>`}${icon('fwd', 18)}</button>`;
 
 /** What helps when changes wait: another try, or a new code when the old one is refused. */
-const goOn = ({ sync, box }) => (sync?.refused ? '<button class="btn pri" data-act="newcode">Enter a new code</button>' : `<button class="btn" data-act="send" ${box.sending ? 'disabled' : ''}>Save now</button>`);
+const goOn = ({ sync, box }) => (sync?.refused ? '<button class="btn pri" data-act="newcode">Enter a new code</button>' : `<button class="btn" data-act="send" ${box.sending ? 'disabled' : ''}>${box.waiting.every(w => w.back) ? 'Try now' : 'Save now'}</button>`);
 
 export function choices(c) {
-  const { f, box } = c, next = f.coming(), n = waiting(f).length, wait = box.waiting, odd = wait.filter(w => w.problem);
+  const { f, box } = c, next = f.coming(), n = waiting(f).length, wait = box.waiting, odd = wait.filter(w => w.problem && !w.stays);
   return `<div>${line('sheet', 'limit', 'Monthly limit', `Card ${esc(f.main)}${next ? `, ${fmtShort(next[1])} from 1 ${monthName(next[0])}` : ''}`, fmtShort(f.limit()))}
     ${line('sheet', 'goal', 'Goal category', 'Days without it count', esc(f.goal || 'None'))}
     ${line('sort', 'all', 'Shops without a category', n ? 'On all cards' : 'Every shop has one', n)}
     ${f.last && !wait.length && !box.behind ? `<button class="li" data-act="undo"><span class="tx"><span class="nm">Undo the last change</span><span class="ds">${esc(f.last.what)}</span></span></button>` : ''}</div>
-    ${wait.length ? `<h3 class="hd">Not in your sheets yet</h3><div>${wait.map(w => `<div class="kv"><span>${esc(w.words)}</span><span>${box.sending ? 'Saving\u2026' : esc(first(w.problem)) || 'Waiting'}</span></div>`).join('')}</div>
+    ${wait.length ? `<h3 class="hd">${capital(notYet(wait))}</h3><div>${wait.map(w => `<div class="kv"><span>${esc(w.words)}</span><span>${box.sending ? 'Saving\u2026' : esc(first(w.problem)) || 'Waiting'}</span></div>`).join('')}</div>
     <div class="btns" style="margin-top:0">${odd.length ? `<button class="btn" data-act="drop" ${box.sending ? 'disabled' : ''}>${odd.every(w => w.back) ? 'Stop trying' : odd.length > 1 ? `Do not save these ${odd.length}` : 'Do not save'}</button>` : ''}${goOn(c)}</div>` : ''}`;
 }
 const goal = c => `${head('Goal category')}<div class="sub">Days on which nothing is bought in it, on any card, count towards the weekly goal and two badges.</div>${grid(c.f, 'setgoal', c.f.goal)}`;
@@ -118,11 +128,12 @@ const goal = c => `${head('Goal category')}<div class="sub">Days on which nothin
 export function toSort(c) {
   const { f } = c, all = waiting(f), list = all.filter(x => x.main), others = all.length - list.length;
   if (!list.length) return '';
-  return `<section class="card" style="padding:6px 16px"><button class="li" data-act="sort">${tile(TO_CONFIRM)}<span class="tx"><span class="nm">${plural(list.length, 'shop')} to sort</span><span class="ds">${fmt(round3(list.reduce((a, x) => a + x.amt, 0)))} on card ${esc(f.main)}${others ? `, ${others} on the others` : ''}</span></span>${icon('fwd', 18)}</button></section>`;
+  return `<section class="card" style="padding:6px 16px"><button class="li" data-act="sort">${tile(TO_CONFIRM)}<span class="tx"><span class="nm">${plural(list.length, 'shop')} to sort</span><span class="ds">${fmt(round3(list.reduce((a, x) => a + x.own, 0)))} on card ${esc(f.main)}${others ? `, ${others} on the others` : ''}</span></span>${icon('fwd', 18)}</button></section>`;
 }
 /** On the page of the purchases without a category. */
 export const sortThese = c => (waiting(c.f).length ? '<div class="btns"><button class="btn pri" data-act="sort" data-v="all">Give these shops a category</button></div>' : '');
 
+export const capital = t => t[0].toUpperCase() + t.slice(1);
 /** A reason as a sentence. What comes from Google often has no full stop. */
 export const sentence = why => { const t = String(why || '').trim(); return !t || /[.!?\u2026]$/.test(t) ? t : t + '.'; };
 /** The first sentence of a reason. */
@@ -131,8 +142,8 @@ export const first = why => sentence((/^.*?[.!?](?= |$)/.exec(why || '') || [why
 /** What the sheets turned down, or did with a remark, in sentences. What they said the same about goes together. */
 export function outcomes(told = []) {
   const all = new Map();
-  told.forEach(({ q, text, done }) => { const how = `${done ? '' : 'Not '}${BACK.includes(q.what) ? 'taken back' : 'saved'}: `, key = how + text, one = all.get(key) || { how, text, words: [] }; one.words.push(q.name || say(q)); all.set(key, one); });
-  return [...all.values()].map(({ how, text, words: w }) => `${how[0].toUpperCase()}${how.slice(1)}${w.length > 4 ? `${w.slice(0, 3).join(', ')} and ${w.length - 3} more` : w.join(', ')}. ${sentence(text)}`);
+  told.forEach(({ q, text, done, how: word }) => { const how = `${word || `${done ? '' : 'Not '}${BACK.includes(q.what) ? 'taken back' : 'saved'}`}: `, key = how + text, one = all.get(key) || { how, text, words: [] }; one.words.push(q.name || say(q)); all.set(key, one); });
+  return [...all.values()].map(({ how, text, words: w }) => `${capital(how)}${w.length > 4 ? `${w.slice(0, 3).join(', ')} and ${w.length - 3} more` : w.join(', ')}. ${sentence(text)}`);
 }
 /** It stays on the screen until the owner has read it. A message that goes after some seconds may come while the phone is in a pocket, and the shop would be asked about again without a word. */
 export function heard(c) {
@@ -147,7 +158,7 @@ export function unsaved(c, more = '') {
   if (!wait.length || (sending && !wait.some(w => w.tried))) return '';                               // the first try is still under way
   const one = wait.length === 1, it = one ? 'it' : 'them', why = sending ? '' : first(wait.find(w => w.problem)?.problem || (refused ? c.sync.problem : error));
   const then = sending ? 'Trying again\u2026' : !kept ? `This phone has no room to keep ${it}, so leave the app open.` : refused ? `This phone keeps ${it} until you have entered a new code.` : `This phone keeps ${it} and tries again each time you open Baisa.`;
-  return `<div class="note bad" role="status">${plural(wait.length, 'change')} ${one ? 'is' : 'are'} not in your sheets yet${one ? `: ${esc(wait[0].words)}` : ''}. ${why ? esc(why) + ' ' : ''}${then}${more ? ' ' + esc(more) : ''}<div class="btns">${goOn(c)}</div></div>`;
+  return `<div class="note bad" role="status">${plural(wait.length, 'change')} ${one ? 'is' : 'are'} ${notYet(wait)}${one ? `: ${esc(wait[0].words)}` : ''}. ${why ? esc(why) + ' ' : ''}${then}${more ? ' ' + esc(more) : ''}<div class="btns">${goOn(c)}</div></div>`;
 }
 
 export const SET_PANELS = { limit, sort, name, goal };

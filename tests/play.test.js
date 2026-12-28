@@ -10,7 +10,7 @@ const buys = (c, amt, d = 3) => ({ ...c, edit(a) { const m = a.cards[0].months.a
 test("today's share in every state: room left, used up, not known yet, measured against the next star, nothing left", () => {
   const say = change => words(game(ctx(change)));
   assert.match(say(buys({}, 2)), /Safe to spend today 10 \.879 Spent 2\.000 so far, 8\.879 to go\. Stay under it and the day is kept\./);
-  assert.match(say(), /Spent 12\.250 so far, 1\.371 over today's share\./);
+  assert.match(say(), /Today's share was 10 \.879 Spent 12\.250 so far, 1\.371 over it\./); assert.doesNotMatch(say(), /Safe to spend/, 'nothing is safe to spend once it is used up');
   assert.match(say({ to: D(2027, 1, 2), edit: a => { a.cards[0].months.at(-1).rows.pop(); } }), /Safe to spend today 10 \.879 At most\. Purchases after 2 Jan are not in the sheets yet\./);
   assert.match(say(buys({ edit: a => a.cards[0].months.at(-1).rows.push([D(2027, 1, 2), 500, 'X', 330, '', '', 'Bills']) }, 0.5)), /measured against the two-star mark, 352\.000\./);
   assert.match(say(buys({ edit: a => a.cards[0].months.at(-1).rows.push([D(2027, 1, 2), 500, 'X', 900, '', '', 'Bills']) }, null)), /Nothing left for today January is past its last star, so only a day without spending counts as kept\. Nothing spent today so far\./);
@@ -19,6 +19,7 @@ test('figures from another day speak of that day, and the note about them stands
   const c = ctx(buys({}, 2)); c.sync = { ...c.sync, today: false, failed: true, problem: 'No connection.' };
   const t = words(game(c)); assert.match(t, /Safe to spend on 3 Jan 10 \.879/); assert.match(t, /That week/); assert.match(t, /counting that day if it holds/); assert.doesNotMatch(t, /today|this week/i); assert.match(words(goals(c)), /Goals How it works No connection\. These figures are from 3 Jan, 20:00\./);
   assert.match(words(game({ ...ctx(buys({ edit: a => a.cards[0].months.at(-1).rows.push([D(2027, 1, 2), 500, 'X', 900, '', '', 'Bills']) }, null)), sync: c.sync })), /Nothing left for 3 Jan .* Nothing spent that day so far\./);
+  assert.match(words(game({ ...ctx(), sync: c.sync })), /That day's share was 10 \.879/);
 });
 test('a month whose tab is missing is not known, and earns nothing', () => {
   const gone = (title, start) => ({ edit: a => { a.cards[0].months = a.cards[0].months.filter(m => m.start !== start); a.differs = [{ card: '1001', month: title, rows: null, sheet: '#REF!' }]; } });

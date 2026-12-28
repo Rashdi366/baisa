@@ -8,13 +8,17 @@ export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;'
 /** The title of a panel. The panel can be pulled away by it. */
 export const head = title => `<h2 id="sheetTitle" class="pull" tabindex="-1">${esc(title)}</h2>`;
 
-let timer;
+let timer, waits = false;
 /** A short message at the top of the screen. */
 export function toast(text, ms = 3200) {
   const t = $('#toast');
-  t.textContent = text; t.classList.add('on');
+  t.textContent = text; t.classList.add('on'); waits = false;
   clearTimeout(timer); timer = setTimeout(() => t.classList.remove('on'), ms);
 }
+/** One that says that something is under way. It stays until the next one, a minute at the most. */
+export function underway(text) { toast(text, 60000); waits = true; }
+/** What to say once that is over, unless something has been said about it already. */
+export function over(text) { if (waits) toast(text); }
 
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 /** A moment by the phone's own clock: "28 Dec 2026, 09:05". */
