@@ -73,6 +73,13 @@ test('the last day of a month still belongs to it', () => {
   const f = F({ today: D(2026, 11, 30), edit: a => { a.cards.forEach(c => { c.months = c.months.filter(m => m.start < D(2026, 12, 1)); }); } }); assert.equal(f.month, K(2026, 11)); assert.equal(standing(f).label, 'On plan'); assert.equal(standing(f, K(2026, 10)).label, 'Slightly over');
 });
 
+test('a limit that waits on the phone counts from the day it was set, exactly as in the sheets later', () => {
+  const at = (y, m, d) => Date.UTC(y, m - 1, d, 8), f = c => new Figures(sample(), [].concat(c)), LIMIT = { what: 'limit', start: D(2027, 1, 1), limit: 400 };
+  const a = f({ ...LIMIT, at: at(2027, 1, 2) }); assert.equal(a.today, D(2027, 1, 3)); assert.deepEqual([1, 2, 3].map(d => a.limit(K(2027, 1), D(2027, 1, d))), [320, 400, 400]); assert.equal(a.limit(), 400);
+  const b = f([{ ...LIMIT, at: at(2027, 1, 2) }, { ...LIMIT, limit: 280, at: at(2027, 1, 3) }]); assert.deepEqual([1, 2, 3].map(d => b.limit(K(2027, 1), D(2027, 1, d))), [320, 400, 280]);
+  const c = f({ ...LIMIT, at: at(2026, 12, 30) }); assert.deepEqual([1, 2, 3].map(d => c.limit(K(2027, 1), D(2027, 1, d))), [400, 400, 400], 'from 1 January, set in December'); assert.equal(c.limit(K(2026, 12)), 300);
+  for (const odd of [undefined, 5]) { const g = f({ ...LIMIT, at: odd }); assert.deepEqual([1, 2, 3].map(d => g.limit(K(2027, 1), D(2027, 1, d))), [320, 320, 400], 'without a time that can be, from today'); }
+});
 test('a finished month keeps the limit it had', () => {
   const f = F(); assert.equal(f.limit(K(2026, 12)), 300); assert.equal(f.limit(), 320); assert.equal(f.limit(K(2025, 1)), 300); assert.equal(f.coming(), null);
   const g = F({ today: D(2026, 12, 31) }); assert.deepEqual(g.coming(), [K(2027, 1), 320]); assert.equal(g.limit(), 300);

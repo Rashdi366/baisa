@@ -1,9 +1,10 @@
 // What the screens show. Every function returns markup; charts are drawn afterwards, when their place on the page exists (c.after).
-import { ALL, nameless, round3, sum } from './figures.js';
+import { ALL, nameless, round3, sum, TO_CONFIRM } from './figures.js';
 import { amount, fmt, fmtShort, nice, niceHtml, plural } from './format.js';
 import { colourOf, icon, tile, markOf } from './look.js';
 import { dayChart, lineChart, yearChart } from './charts.js';
 import { pace, standing } from './rules.js';
+import { heard, sortThese, toSort, unsaved } from './set.js';
 import { clock, dateIn, dayLong, dayName, daysIn, firstDay, MON, monthName, shortMonth, WEEKDAY, weekday, yearOf } from './time.js';
 import { $, esc } from './ui.js';
 
@@ -43,23 +44,24 @@ export function freshness(c) {
 
 const note = (text, more = '') => `<div class="note bad" role="status">${esc(text)}${more}</div>`;
 /** Figures that could not be renewed, or that are from another day, must not pass for today's. Nothing is said while the first try is still under way. */
+const age = sync => (sync.failed || !(sync.today || sync.state === 'busy') ? `These figures are from ${when(sync)}.` : '');
 function aged({ sync }) {
-  const from = `These figures are from ${when(sync)}.`, trying = sync.state === 'busy';
+  const from = age(sync), trying = sync.state === 'busy';
+  if (!from) return '';
   if (sync.refused) return note(`${sync.problem} ${from}`, '<div class="btns"><button class="btn pri" data-act="newcode">Enter a new code</button></div>');
-  if (!sync.failed && (sync.today || trying)) return '';
   return `<div class="note ask${sync.today ? '' : ' bad'}" role="status"><span>${esc(`${sync.failed ? sync.problem + ' ' : ''}${from}`)}</span><button class="btn" data-act="refresh" ${trying ? 'disabled' : ''}>${trying ? 'Trying\u2026' : 'Try again'}</button></div>`;
 }
 /** How far the sheets go, as text: the day, and the time of the email script's last round when it stopped on that very day. */
 export function goesTo(f, scope = ALL) { const day = f.reach(scope), last = f.status.update; return dayName(day) + (last != null && Math.floor(last) === day ? ', ' + clock(Math.min(1439, Math.round((last - day) * 1440))) : ''); }
-/** What the owner has to know before looking at any figure. It stands at the top of every screen. In the first hour of a day the script may simply not have run yet. */
+/** What the owner has to know before looking at any figure. It stands at the top of every screen: first what became of the own changes, then how old the figures are. In the first hour of a day the script may simply not have run yet. */
 export function notes(c) {
-  const { f } = c, { update, problem } = f.status, reach = f.reach(ALL), out = [], unsure = f.cards.filter(x => x.unsure).map(x => x.no), one = unsure.length === 1;
+  const { f } = c, kept = unsaved(c, age(c.sync)), { update, problem } = f.status, reach = f.reach(ALL), out = [], unsure = f.cards.filter(x => x.unsure).map(x => x.no), one = unsure.length === 1;
   if (f.today - reach > (f.minute < 60 ? 1 : 0)) {
     const sure = f.cards.filter(x => !x.unsure), late = sure.filter(x => x.to < f.today).map(x => x.no), ran = update == null ? null : Math.floor(update);
     out.push(`${late.length && late.length < sure.length ? `The sheet${late.length === 1 ? '' : 's'} of card${late.length === 1 ? '' : 's'} ${late.join(', ')} ${late.length === 1 ? 'goes' : 'go'}` : 'The sheets go'} up to ${goesTo(f)} only, so later purchases are missing here.${ran != null && ran !== reach && ran < f.today ? ` The email script last ran on ${dayName(ran)}.` : ''}${problem && problem !== 'None' ? ` The email script says: ${problem}` : ''}`);
   }
   if (unsure.length) out.push(`The sheet${one ? '' : 's'} of card${one ? '' : 's'} ${unsure.join(', ')} ${one ? 'does' : 'do'} not say up to which day ${one ? 'it is' : 'they are'} complete, so the last purchase counts as that day.`);
-  return aged(c) + out.map(t => note(t)).join('');
+  return heard(c) + (kept || aged(c)) + out.map(t => note(t)).join('');
 }
 /** The months in which a sheet says something else than its purchases do: two in full, and how many more there are. */
 function unlike(list) {
@@ -88,7 +90,7 @@ function hero(c) {
     ${c.goal ? c.goal(c) : ''}
     <div aria-hidden="true">${meter}</div>
     <div class="stats"><div><small>Spent</small><b>${fmt(spent)}</b></div><div><small>${evenBy(c, known)}</small><b>${known ? fmt(even) : '\u2013'}</b></div><div><small>Days left</small><b>${rest}</b></div></div>
-    <div class="btns">${c.canSet ? '<button class="btn" data-act="sheet" data-v="limit">Set limit</button>' : ''}<button class="btn pri" data-act="trend" data-v="limit">See the trend</button></div>
+    <div class="btns"><button class="btn" data-act="sheet" data-v="limit">Set limit</button><button class="btn pri" data-act="trend" data-v="limit">See the trend</button></div>
     ${next ? `<div class="sub" style="margin-top:10px">A new limit of ${fmt(next[1])} starts on 1 ${monthName(next[0])}.</div>` : ''}
   </section>`;
 }
@@ -104,7 +106,7 @@ export function today(c) {
   ${notes(c)}${unlike(f.differs)}
   ${hero(c)}
   ${c.game ? c.game(c) : ''}
-  ${c.toSort ? c.toSort(c) : ''}
+  ${toSort(c)}
   ${everything(c)}
   ${latest.length ? `<section class="card" style="padding:10px 16px 6px"><div class="ch"><h2>Latest</h2><button class="lk" data-act="tab" data-v="activity" aria-label="See all purchases">See all</button></div>${latest.map(r => purchase(f, r, day(r))).join('')}</section>` : ''}
   ${freshness(c)}`;
@@ -227,8 +229,8 @@ function yearCard(c) {
 export function trends(c) {
   const { f, s } = c;
   if (s.cat) return category(c);
-  const lim = s.part === 'limit', year = s.period === 'year', limitPill = `${icon('target', 20)}Limit ${fmt(f.limit())}`;
-  return `<div class="top">${lim ? (c.canSet ? `<button class="pill" data-act="sheet" data-v="limit">${limitPill}</button>` : `<span class="pill">${limitPill}</span>`) : `<button class="pill" data-act="sheet" data-v="scope" aria-label="Which cards: ${esc(scopeName(f, s.scope))}">${icon('card', 20)}${esc(scopeName(f, s.scope))}${icon('down', 18)}</button>`}<div class="sp"></div>${gear}</div>
+  const lim = s.part === 'limit', year = s.period === 'year', next = f.coming();
+  return `<div class="top">${lim ? `<button class="pill" data-act="sheet" data-v="limit" aria-label="Limit ${fmt(f.limit())}${next ? `, ${fmt(next[1])} from 1 ${monthName(next[0])}` : ''}. Change it">${icon('target', 20)}Limit ${fmt(f.limit())}${icon('down', 18)}</button>` : `<button class="pill" data-act="sheet" data-v="scope" aria-label="Which cards: ${esc(scopeName(f, s.scope))}">${icon('card', 20)}${esc(scopeName(f, s.scope))}${icon('down', 18)}</button>`}<div class="sp"></div>${gear}</div>
   <h1 class="vh">Trends</h1>
   ${notes(c)}
   <div class="tabs" role="group" aria-label="What to show"><button aria-pressed="${!lim}" class="${lim ? '' : 'on'}" data-act="part" data-v="spending">${icon('line', 18)}Spending</button><button aria-pressed="${lim}" class="${lim ? 'on' : ''}" data-act="part" data-v="limit">${icon('target', 18)}Limit</button></div>
@@ -253,6 +255,7 @@ function category(c) {
     <div class="chart" id="chart" tabindex="0" role="img" aria-label="${esc(cat)} in ${monthName(k)}: ${fmt(total)}${before && before.length ? `, ${fmt(before[before.length - 1])} in ${monthName(k - 1)}` : ''}. The arrow keys read it day by day."></div>
     <div class="legend" aria-hidden="true">${swatch('ks', monthName(k))}${before ? swatch('kp', monthName(k - 1)) : ''}</div>
   </section>
+  ${cat === TO_CONFIRM ? sortThese(c) : ''}
   ${rows.length ? byDay(c, rows) : '<div class="empty">Nothing in this category this month.</div>'}`;
 }
 export const tint = c => (c.s.tab === 'trends' && c.s.cat ? colourOf(c.s.cat) : null);

@@ -1,6 +1,6 @@
 // The figures as the bridge sends them, made ready for every question the screens ask.
 // Nothing here knows a card, a shop or a year: it all comes with the answer.
-import { dateIn, daysIn, firstDay, monthNamed, monthOf, yearOf } from './time.js';
+import { dateIn, dayAt, daysIn, firstDay, monthNamed, monthOf, yearOf } from './time.js';
 
 export const TO_CONFIRM = 'To confirm';
 export const ALL = 'all';
@@ -22,7 +22,7 @@ function whole(a) {
 }
 
 export class Figures {
-  /** answer: what the bridge said to "read". changes: what was set on this phone but is not in the sheets yet. */
+  /** answer: what the bridge said to "read". changes: what was set on this phone but is not in the sheets yet, each with the time (at) it was set. */
   constructor(answer, changes = []) {
     if (!whole(answer)) throw new TypeError('These are not figures this version can show.');
     this.today = answer.now.day; this.minute = answer.now.minute; this.month = monthOf(this.today);
@@ -30,7 +30,7 @@ export class Figures {
     this.limits = answer.limit.list.map(([from, limit, on]) => [monthOf(from), limit, typeof on === 'number' ? on : null]).sort((a, b) => a[0] - b[0] || (a[2] || 0) - (b[2] || 0));      // from which month, how much, set on which day
     this.cards = answer.cards.map(c => ({ no: c.no, kind: c.kind, main: !!c.main, to: c.to, from: c.from == null ? null : monthOf(c.from), until: c.until == null ? null : monthOf(c.until), months: c.months.map(m => monthOf(m.start)) }));
     this.main = this.cards.find(c => c.main).no;
-    this.categories = answer.categories.filter(c => c !== TO_CONFIRM);
+    this.categories = answer.categories.filter(c => c !== TO_CONFIRM); this.partly = (answer.partly || []).filter(c => c !== TO_CONFIRM);      // partly: those that only some card files have
     this.goal = this.category(answer.goal); this.skipped = answer.skipped.slice(); this.named = answer.named.map(n => n.slice());
     this.status = answer.status; this.differs = answer.differs.map(d => ({ ...d, k: monthNamed(d.month) })); this.last = answer.last; this.names = answer.names || {};
     this.rows = [];
@@ -62,14 +62,17 @@ export class Figures {
   /** Puts one change that waits on this phone on top of the figures, exactly as the sheets will once it is written. */
   apply(c) {
     if (c.what === 'shop') {
-      const t = c.text.toUpperCase();
-      this.rows.forEach(r => { if (r.cat === TO_CONFIRM && r.shop.toUpperCase().includes(t)) r.cat = c.category; });
-      if (!this.named.some(n => n[0].toUpperCase() === t)) this.named.push([c.text, c.category]);
+      const t = c.text.toUpperCase(), own = this.named.find(n => n[0].toUpperCase() === t), was = own ? own[1] : TO_CONFIRM;
+      this.rows.forEach(r => { if ((r.cat === TO_CONFIRM || r.cat === was) && r.shop.toUpperCase().includes(t)) r.cat = c.category; });
+      if (own) own[1] = c.category; else this.named.push([c.text, c.category]);
     } else if (c.what === 'skip') {
       if (!this.skipped.some(s => s.toUpperCase() === c.text.toUpperCase())) this.skipped.push(c.text);
     } else if (c.what === 'limit') {
-      const from = monthOf(c.start); this.limits = this.limits.filter(l => l[0] !== from).concat([[from, c.limit, this.today]]).sort((a, b) => a[0] - b[0]);
+      const from = monthOf(c.start), set = typeof c.at === 'number' ? dayAt(c.at) : this.today, on = set > this.today - 62 ? set : this.today;      // it counts from the day it was set, however long it waits
+      this.limits = this.limits.filter(l => l[0] < from || (l[0] === from && Math.max(firstDay(from), l[2] || 0) < on));                            // it also takes the place of one that was still to come; one that stood for some days of this month stays for those days
+      if (!this.limits.length || this.limit(from) !== c.limit) this.limits.push([from, c.limit, on]);
     } else if (c.what === 'goal') this.goal = this.category(c.category);
+    // what is taken back stays as it is until the sheets have done it: only they know what stood there before
   }
 
   card(no) { return this.cards.find(c => c.no === no); }

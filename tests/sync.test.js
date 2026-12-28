@@ -7,7 +7,7 @@ import { D, sample } from './sample.js';
 
 const PAIR = { id: 'x', key: 'k', since: 0 };
 function phone(first = {}) { const m = new Map(Object.entries(first).map(([k, v]) => [k, JSON.stringify(v)])); return { m, full: false, get: k => (m.has(k) ? JSON.parse(m.get(k)) : null), set(k, v) { if (this.full) return false; m.set(k, JSON.stringify(v)); return true; }, remove: k => m.delete(k) }; }
-function make(ask, { store = phone({ pair: PAIR }), at = Date.UTC(2027, 0, 3, 9) } = {}) { const c = { at, drawn: 0, asked: [] }; c.store = store; c.sync = new Sync({ store, onChange: () => { c.drawn++; }, ask: async (id, m) => { c.asked.push(m); return ask(m, c); }, digest: a => new Figures(a), now: () => c.at }); return c; }
+function make(ask, { store = phone({ pair: PAIR }), at = Date.UTC(2027, 0, 3, 9) } = {}) { const c = { at, drawn: 0, asked: [] }; c.store = store; c.sync = new Sync({ store, onChange: () => { c.drawn++; }, ask: async (id, m) => { c.asked.push(m); return ask(m, c); }, digest: a => new Figures(a), now: () => c.at, onRested: () => { c.rested = (c.rested || 0) + 1; }, later: (job, ms) => { c.later = [...(c.later || []), [job, ms]]; } }); return c; }
 console.error = () => {};                                   // what the app writes down about a strange answer
 
 test('the figures stay on the phone, so the next start has something to show at once', async () => {
@@ -53,7 +53,35 @@ test('the line under the figures names the day when they are not from today', as
 });
 test('a refused key is not asked again by itself, and after a new code the old answer no longer counts', async () => {
   const a = make(async () => { throw new BridgeError('key'); }); await a.sync.refresh(); assert.equal(a.sync.refused, true); assert.equal(a.sync.line.refused, true);
-  let late; const b = make(async m => (m.key === 'k' ? new Promise((_, no) => { late = no; }) : sample())); const old = b.sync.refresh();
-  b.store.set('pair', { id: 'x', key: 'new', since: 1 }); assert.equal(await b.sync.restart(), true); assert.equal(b.sync.error, null);
+  let late; const b = make(async m => (m.key === 'k' ? new Promise((_, no) => { late = no; }) : sample())); const old = b.sync.refresh(); await new Promise(r => setTimeout(r));
+  b.store.set('pair', { id: 'x', key: 'new', since: 1 }); b.sync.restart(); assert.equal(await b.sync.refresh(), true); assert.equal(b.sync.error, null);
   late(new BridgeError('key')); assert.equal(await old, false); assert.equal(b.sync.error, null, 'the late refusal was for the old key'); assert.equal(b.sync.line.state, 'idle');
+});
+test('a change waits for the reading before it, and a reading for the change before it', async () => {
+  const log = [], open = {}; const a = make(m => new Promise(r => { const k = m.what || 'read'; log.push(k); open[k] = () => r(m.what ? { ok: true } : sample()); }));
+  const one = a.sync.refresh(), two = a.sync.change('goal', [{ id: '1', category: 'Bills' }], true); await new Promise(r => setTimeout(r)); assert.deepEqual(log, ['read']); open.read(); await one; await new Promise(r => setTimeout(r)); assert.deepEqual(log, ['read', 'goal']);
+  const three = a.sync.refresh(); await new Promise(r => setTimeout(r)); assert.equal(log.length, 2, 'or older figures could come after the change'); open.goal(); assert.deepEqual(await two, { figures: false, refused: [], notes: [] }, 'no figures came along'); await new Promise(r => setTimeout(r)); open.read(); assert.equal(await three, true); assert.equal(log.length, 3);
+});
+test('a change carries the key and its id, and its answer brings the figures along', async () => {
+  const a = make(async m => (m.do === 'change' ? { ...sample(), goal: m.list[0].category, refused: [{ id: 'abd', text: 'No.' }], notes: [{ id: 'abc', text: 'But.' }] } : sample())); await a.sync.refresh(); assert.deepEqual(await a.sync.change('goal', [{ id: 'abc', category: 'Bills' }]), { figures: true, refused: [{ id: 'abd', text: 'No.' }], notes: [{ id: 'abc', text: 'But.' }] });
+  assert.deepEqual(a.asked[1], { do: 'change', what: 'goal', list: [{ id: 'abc', category: 'Bills' }], key: 'k', more: false, seen: 'x' }); assert.equal(a.sync.answer.goal, 'Bills'); assert.equal(a.store.get('answer').answer.goal, 'Bills'); assert.ok(!('refused' in a.store.get('answer').answer) && !('notes' in a.store.get('answer').answer), 'the figures are kept without what concerned only the change');
+});
+test('a change that fails holds nothing up, and a refused key is noticed', async () => {
+  let n = 0; const a = make(async () => { if (!n++) throw new BridgeError('slow'); return sample(); }); await assert.rejects(a.sync.change('goal', [{ id: '1' }]), { kind: 'slow' }); assert.equal(a.sync.error, null); assert.equal(await a.sync.refresh(), true);
+  const b = make(async () => { throw new BridgeError('key'); }); await assert.rejects(b.sync.change('goal', [{ id: '1' }]), { kind: 'key' }); assert.equal(b.sync.refused, true); const c = make(async () => sample(), { store: phone() }); await assert.rejects(c.sync.change('goal', [{ id: '1' }]), { kind: 'key' }); assert.equal(c.asked.length, 0);
+});
+test('onRead tells when the figures were read, and an answer to a phone that was unpaired meanwhile is left alone', async () => {
+  let read = 0; const a = make(async () => sample()); a.sync.onRead = () => read++; await a.sync.refresh(); await a.sync.change('goal', [{ id: '1' }]); assert.equal(read, 1);
+  const b = make(async (m, c) => { c.sync.forget(); return sample(); }); assert.equal((await b.sync.change('goal', [{ id: '1' }])).figures, false); assert.equal(b.sync.answer, null); assert.equal(b.store.m.size, 0);
+});
+test('a change counts as done when the figures that came along cannot be used, and those from before stay', async () => {
+  const a = make(async m => (m.do === 'change' ? { ok: true, cards: [{ no: '1' }] } : sample())); await a.sync.refresh(); assert.equal((await a.sync.change('goal', [{ id: '1' }])).figures, false); assert.equal(a.sync.answer.cards.length, 2); assert.equal(a.sync.error, null);
+});
+test('when Google asks for a break, nothing is sent for half a minute, whoever asks, and then the app goes on by itself', async () => {
+  let full = true; const a = make(async m => { if (full && m.do === 'change') throw new BridgeError('wait'); return m.do === 'change' ? { ok: true } : sample(); }); await a.sync.refresh(); const goal = () => a.sync.change('goal', [{ id: '1', category: 'Bills' }], true);
+  await assert.rejects(goal(), { kind: 'wait' }); assert.equal(a.asked.length, 2); a.at += 29000; full = false; await assert.rejects(goal(), { kind: 'wait' }); assert.equal(await a.sync.refresh(), false); assert.equal(a.sync.error.kind, 'wait'); assert.match(a.sync.line.problem, /goes on by itself/); assert.equal(a.asked.length, 2, 'nothing went out');
+  assert.equal(a.later.length, 1, 'one alarm clock, however often it was tried'); assert.equal(a.later[0][1], 30000); a.at += 1000; a.later[0][0](); assert.equal(a.rested, 1); assert.deepEqual(await goal(), { figures: false, refused: [], notes: [] }); assert.equal(await a.sync.refresh(), true); assert.equal(a.asked.length, 4);
+});
+test('a new pairing does not wait for the break of the one before', async () => {
+  const a = make(async m => { if (m.key === 'k') throw new BridgeError('wait'); return sample(); }); assert.equal(await a.sync.refresh(), false); a.store.set('pair', { id: 'x', key: 'new', since: 1 }); a.sync.restart(); assert.equal(await a.sync.refresh(), true);
 });

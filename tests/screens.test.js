@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ALL, Figures } from '../js/figures.js';
 import { PANELS } from '../js/panels.js';
+import { goals } from '../js/play.js';
 import { activity, notes, today, trends } from '../js/screens.js';
 import { monthOf } from '../js/time.js';
 import { D, K, sample } from './sample.js';
@@ -9,8 +10,8 @@ import { D, K, sample } from './sample.js';
 /** What the app hands to a screen. Charts are drawn later, on a real page, so here they stay undrawn. */
 function on(change = {}, s = {}, sync = {}) {
   const f = new Figures(sample(change)); f.build = 1;
-  const S = { part: 'spending', scope: ALL, period: 'month', month: f.month, year: Math.floor(f.month / 12), picked: f.month % 12 + 1, chart: 'line', list: 'cats', more: false, cat: null, card: ALL, q: '', shown: 0, buy: null, ...s };
-  return { f, s: S, sync: { at: 1, state: 'idle', today: true, day: '3 Jan', time: '10:00', problem: '', failed: false, refused: false, pair: { since: 0 }, ...sync }, look: 'auto', build: 1, after: [], do() {} };
+  const S = { part: 'spending', scope: ALL, period: 'month', month: f.month, year: Math.floor(f.month / 12), picked: f.month % 12 + 1, chart: 'line', list: 'cats', more: false, cat: null, card: ALL, q: '', shown: 0, buy: null, naming: false, ...s };
+  return { f, s: S, sync: { at: 1, state: 'idle', today: true, day: '3 Jan', time: '10:00', problem: '', failed: false, refused: false, pair: { since: 0 }, ...sync }, look: 'auto', build: 1, after: [], do() {}, box: { waiting: [], sending: false, error: '', kept: true } };
 }
 const words = html => html.replace(/<span class="vh">[^<]*<\/span>/g, '').replace(/<[^>]+>/g, ' ').replace(/&#39;/g, "'").replace(/&amp;/g, '&').replace(/\s+/g, ' ').replace(/ \./g, '.').trim();
 
@@ -113,11 +114,24 @@ test('the panel with the cards and the settings', () => {
   const t = words(PANELS.scope(on())); assert.match(t, /All two cards ✓/); assert.match(t, /Limit 320 a month 16\.750/); assert.match(t, /No limit 10\.500/); assert.match(words(PANELS.settings(on())), /Version app 1, bridge 1/);
 });
 test('every panel has one title, and can be pulled away by it', () => {
-  const c = on(); c.s.buy = c.f.rows[0].id;
+  const c = on(); Object.assign(c.s, { buy: c.f.rows[0].id, typed: '300', from: 'next', later: [], others: false, ask: null, pick: 'Groceries', name: 'KORTA', text: 'KORTA' });
   for (const [name, panel] of Object.entries(PANELS)) { const html = panel(c); assert.equal(html.split('id="sheetTitle"').length, 2, name); assert.match(html, /class="(txtop )?pull"/, name); }
 });
 test('nothing breaks in the first hour of a new year, before any purchase', () => {
   const bare = { today: D(2027, 1, 1), edit: a => { a.now.minute = 2; a.cards.forEach(c => { c.months = c.months.filter(m => m.start < D(2027, 1, 1)); }); a.cards.forEach(c => { c.to = D(2026, 12, 31); }); } };
   for (const s of [{}, { part: 'limit' }, { period: 'year', year: 2027, picked: 1 }, { period: 'year', year: 2027, picked: 12, part: 'limit' }, { scope: '2001' }, { cat: 'Groceries' }]) { const c = on(bare, s); assert.ok(!/NaN|undefined|null|Infinity/.test(words(trends(c)) + words(today({ ...c, after: [] })) + words(activity({ ...c, after: [] }))), JSON.stringify(s)); }
   assert.match(words(today(on(bare))), /320\.000 left/); assert.equal(monthOf(D(2027, 1, 1)), K(2027, 1));
+});
+test('Today says in one note what waits, why, and from when the figures are, and its button is the one that helps', () => {
+  const at = (sync, box) => { const c = on({}, {}, sync); Object.assign(c.box, box); const html = today(c), from = html.split('class="vt">Today')[1].split('<section')[0]; return { t: words(from), n: from.split('class="note').length - 1, does: [...from.matchAll(/data-act="(send|refresh|newcode)"/g)].map(m => m[1]).join() }; };
+  const one = [{ words: 'Korta is Bills', problem: '' }], gone = { failed: true, problem: 'No connection. Try again when the phone is online.' }, no = { failed: true, refused: true, problem: 'This pairing is no longer valid. Get a new code on the Phone tab of your spreadsheet.' };
+  let a = at(gone, { waiting: one, error: gone.problem }); assert.equal(a.n, 1); assert.equal(a.does, 'send'); assert.match(a.t, /1 change is not in your sheets yet: Korta is Bills\. No connection\. This phone keeps it and tries again each time you open Baisa\. These figures are from 10:00\. Save now/);
+  a = at(no, { waiting: one, error: 'No connection.' }); assert.equal(a.n, 1); assert.equal(a.does, 'newcode'); assert.match(a.t, /This pairing is no longer valid\. This phone keeps it until you have entered a new code\. These figures are from 10:00\. Enter a new code/); assert.doesNotMatch(a.t, /No connection/);
+  a = at({}, { waiting: one, error: 'Google is busy.' }); assert.equal(a.n, 1); assert.doesNotMatch(a.t, /These figures/);
+  a = at(gone, {}); assert.equal(a.n, 1); assert.equal(a.does, 'refresh'); assert.match(a.t, /These figures are from 10:00\. Try again/); a = at(no, {}); assert.equal(a.does, 'newcode'); a = at({ today: false }, {}); assert.match(a.t, /from 3 Jan, 10:00/); a = at({}, {}); assert.equal(a.n, 0); a = at({ today: false, state: 'busy' }, {}); assert.equal(a.n, 0);
+  const c = on({}, {}, gone); Object.assign(c.box, { waiting: one }); assert.match(words(trends(c)), /These figures are from 10:00/, 'on the other screens it stays');
+});
+test('every screen says what became of a change, and what waits, whatever the owner is looking at', () => {
+  const c = on(); c.box = { ...c.box, told: [{ q: { what: 'shop', text: 'KORTA', category: 'Bills' }, text: 'The list is full.', done: false }], waiting: [{ words: 'Pebble is Bills', problem: '', back: false, tried: true }] };
+  for (const [name, view] of Object.entries({ today, trends, activity, goals })) { const t = words(view(c)); assert.match(t, /Not saved: Korta is Bills\. The list is full\. OK/, name); assert.match(t, /1 change is not in your sheets yet: Pebble is Bills\./, name); }
 });

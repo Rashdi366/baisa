@@ -1,0 +1,74 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { Figures } from '../js/figures.js';
+import { asked, asTyped, choices, first, heard, limitChange, nameIt, outcomes, press, reachText, SET_PANELS, toSort, typed, unsaved } from '../js/set.js';
+import { firstDay } from '../js/time.js';
+import { D, sample } from './sample.js';
+
+const box = { waiting: [], told: [], sending: false, error: '', kept: true };
+const C = (s = {}, { edit, changes, more } = {}) => ({ f: new Figures(sample({ edit }), changes), s: { typed: '300', from: 'next', later: [], others: false, ask: null, pick: null, name: '', text: '', naming: false, ...s }, box, ...more });
+const extra = rows => a => a.cards[1].months.at(-1).rows.push(...rows.map(r => [D(2027, 1, 3), 700, r[0], r[1], '', '', r[2] || 'To confirm']));
+const plain = html => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+const keys = (from, list) => list.reduce(press, from);
+
+test('the keypad writes an amount as one would', () => {
+  assert.equal(keys('', ['2', '5', '0']), '250'); assert.equal(keys('', ['0', '7']), '7'); assert.equal(keys('', ['.', '5']), '0.5'); assert.equal(keys('12', ['.', '1', '2', '3', '4']), '12.123'); assert.equal(keys('1.2', ['.']), '1.2'); assert.equal(keys('', ['1', '2', '3', '4', '5', '6']), '12345'); assert.equal(keys('25', ['del', 'del', 'del']), '');
+  assert.equal(typed({ typed: '' }), 0); assert.equal(typed({ typed: '.' }), 0); assert.equal(typed({ typed: '280.5' }), 280.5); assert.equal(asTyped(1300), '1300'); assert.equal(asTyped(312.5), '312.500');
+});
+test('the change for a limit starts on the first of a month, and none is sent when nothing changes', () => {
+  const c = C(), m = c.f.month, now = c.f.limit(); assert.equal(limitChange(c.f, { typed: String(now), from: 'next' }), null); assert.equal(limitChange(c.f, { typed: String(now), from: 'now' }), null);
+  assert.deepEqual(limitChange(c.f, { typed: '250', from: 'next' }), { what: 'limit', start: firstDay(m + 1), limit: 250 }); assert.deepEqual(limitChange(c.f, { typed: '250.5', from: 'now' }), { what: 'limit', start: firstDay(m), limit: 250.5 });
+  const d = C({}, { changes: [{ what: 'limit', start: firstDay(m + 1), limit: 250 }] }); assert.deepEqual(d.f.coming(), [m + 1, 250]); assert.equal(limitChange(d.f, { typed: '250', from: 'next' }), null); assert.equal(limitChange(d.f, { typed: String(now), from: 'next' }).limit, now, 'back to the old one'); assert.equal(limitChange(d.f, { typed: String(now), from: 'now' }).start, firstDay(m), 'this takes back the one to come');
+  assert.equal(C({}, { changes: [{ what: 'limit', start: firstDay(m + 1), limit: 250 }, { what: 'limit', start: firstDay(m + 1), limit: now }] }).f.coming(), null); assert.equal(C({}, { changes: [{ what: 'limit', start: firstDay(m + 1), limit: 250 }, { what: 'limit', start: firstDay(m), limit: 320 }] }).f.coming(), null);
+});
+test('the panel says what the limit would have meant', () => {
+  const c = C({ typed: '300' }), t = plain(SET_PANELS.limit(c)); assert.match(t, /At 300, \d+ of your last \d+ months? would have been within/); assert.doesNotMatch(t, /NaN|undefined/); assert.match(SET_PANELS.limit(C({ typed: '' })), /data-act="setlimit" disabled/); assert.match(SET_PANELS.limit(C({ typed: '' })), /class="vh">0\.000/);
+});
+test('the queue asks about the main card first and goes on with the others only when told', () => {
+  const o = { edit: extra([['OSPREY SUR', 4], ['BIG TRADING', 900]]) }; assert.equal(asked(C({}, o)).name, 'KORTA'); assert.equal(asked(C({ later: ['KORTA'] }, o)), null); assert.equal(asked(C({ later: ['KORTA'], others: true }, o)).name, 'BIG TRADING'); assert.equal(asked(C({ others: true, ask: 'OSPREY SUR' }, o)).name, 'OSPREY SUR', 'it stays with the shop that was asked about');
+  assert.match(plain(SET_PANELS.sort(C({}, o))), /1 shop to go on card 1001/); assert.match(plain(SET_PANELS.sort(C({ later: ['KORTA'] }, o))), /That is all for now 1 shop you put off/); const done = plain(SET_PANELS.sort(C({}, { ...o, changes: [{ what: 'shop', text: 'KORTA', category: 'Bills' }] }))); assert.match(done, /All sorted Every shop on card 1001 has a category now\. On the other cards there are 2 shops without one\. Go on with them/);
+  assert.match(plain(SET_PANELS.sort(C({}, { ...o, changes: [{ what: 'skip', text: 'KORTA' }] }))), /All sorted Nothing is left to sort on card 1001\. 1 shop stays without a category, as you chose\. On the other cards there are 2 shops/); assert.match(plain(SET_PANELS.sort(C({ others: true }, { ...o, changes: ['KORTA', 'OSPREY SUR', 'BIG TRADING'].map(text => ({ what: 'skip', text })) }))), /Nothing is left to sort\. 3 shops stay without a category, as you chose\. Done/);
+  assert.match(plain(toSort(C({}, o))), /1 shop to sort .* on card 1001, 2 on the others/); assert.equal(toSort(C({}, { ...o, changes: [{ what: 'shop', text: 'KORTA', category: 'Bills' }] })), '', 'nothing on Today once the main card is sorted');
+});
+test('before saving it says how far the rule reaches', () => {
+  const c = C({ pick: 'Groceries', name: 'KORTA', text: 'KORTA' }, { edit: extra([['KORTA CAFE', 4]]) }), t = plain(SET_PANELS.name(c)); assert.match(t, /5 purchases on 2 cards get this category, and every new one from now on, on every card\. It also fits Korta Cafe\. Purchases that have a category keep it\./); assert.doesNotMatch(SET_PANELS.name(c), /id="saveName"[^>]*disabled/);
+  for (const [text, want] of [['K', /at least two/], ['', /at least two/], ['name', /without a shop name/], ['NOWHERE', /No purchase without a category/]]) { assert.match(reachText(c.f, { ...c.s, text }), want); assert.match(SET_PANELS.name({ ...c, s: { ...c.s, text } }), /id="saveName"[^>]*disabled/); }
+});
+test('a purchase can be named when it has no category, and changed only when the app named it', () => {
+  const c = C({}, { edit: extra([['NO NAME', 4]]) }), row = n => c.f.rows.find(r => r.shop === n); assert.match(nameIt(c, row('KORTA')), /Give it a category/); assert.match(nameIt(c, row('NO NAME')), /sent no shop name/); assert.equal(nameIt(c, c.f.rows.find(r => r.cat !== 'To confirm')), '');
+  const d = C({ naming: true }, { changes: [{ what: 'shop', text: 'KORTA', category: 'Bills' }] }); const change = nameIt(d, d.f.rows.find(r => r.shop === 'KORTA')); assert.match(change, /data-act="rename"/); assert.match(change, /This changes 4 purchases: every one whose name contains KORTA/);
+});
+test('names from the bank stay text, wherever they are shown', () => {
+  const evil = '<img src=x onerror=alert(1)>', c = C({ others: true, pick: 'Bills', name: evil, text: evil, ask: evil.toUpperCase() }, { edit: extra([[evil, 4]]) }); for (const html of [SET_PANELS.sort(c), SET_PANELS.name(c), nameIt({ ...c, s: { ...c.s, naming: true } }, c.f.rows.find(r => r.shop === evil)), unsaved({ box: { ...box, waiting: [{ words: evil, problem: evil }] } }), choices({ ...c, box: { ...box, waiting: [{ words: evil, problem: evil }] } })]) assert.doesNotMatch(html, /<img/i);
+});
+test('what is not in the sheets yet is said, and not while it is on its way', () => {
+  const w = [{ words: 'Korta is Bills', problem: '' }]; assert.equal(unsaved({ box }), ''); assert.equal(unsaved({ box: { ...box, waiting: w, sending: true } }), ''); assert.match(plain(unsaved({ box: { ...box, waiting: w, error: 'No connection. Try again when the phone is online.' } })), /1 change is not in your sheets yet: Korta is Bills\. No connection\. This phone keeps it and tries again each time you open Baisa\./); assert.match(plain(unsaved({ box: { ...box, waiting: w, kept: false } })), /no room/);
+  const c = plain(choices(C({}, { more: { box: { ...box, waiting: [{ words: 'Korta is Bills', problem: 'Service unavailable' }] } } }))); assert.match(c, /Not in your sheets yet Korta is Bills Service unavailable\. Do not save Save now/);
+});
+test('the queue says how far the saving is, without holding up the next question', () => {
+  const at = (n, sending, more = {}) => plain(SET_PANELS.sort(C({ others: true, ...more.s }, { more: { box: { waiting: Array.from({ length: n }, (_, i) => ({ words: `Shop ${i} is Bills`, problem: '' })), sending, error: '', kept: true } } })));
+  assert.match(at(0, false), /shops? to go on all cards The|shops? to go on all cards [A-Z]/); assert.doesNotMatch(at(0, false), /saving|not in your sheets/); assert.match(at(2, true), /to go on all cards \u00b7 saving 2\u2026/); assert.match(at(2, false), /to go on all cards \u00b7 2 not in your sheets yet/);
+});
+test('undo is offered only when the figures have every change, so it never takes back an older one', () => {
+  const at = more => plain(choices(C({}, { edit: a => { a.last = { id: 'change-0001', what: 'KORTA is Bills' }; }, more: { box: { ...box, ...more } } })));
+  assert.match(at({}), /Undo the last change KORTA is Bills/); assert.doesNotMatch(at({ behind: true }), /Undo/); assert.doesNotMatch(at({ waiting: [{ words: 'Pebble is Bills', problem: '' }] }), /Undo/);
+});
+test('with a refused code, trying again would not help, so a new one is offered wherever a change waits', () => {
+  const wait = { ...box, waiting: [{ words: 'Korta is Bills', problem: '' }] }, does = html => [...html.matchAll(/data-act="(send|newcode)"/g)].map(m => m[1]).join();
+  for (const [refused, act] of [[false, 'send'], [true, 'newcode']]) { const c = C({}, { more: { box: wait, sync: { refused, problem: 'This pairing is no longer valid. Get a new code.' } } }); assert.equal(does(choices(c)), act); assert.equal(does(unsaved(c)), act); }
+});
+test('while it is tried again the note stays, and nothing can be given up or sent twice', () => {
+  const w = (n, more = {}) => ({ ...box, waiting: Array.from({ length: n }, (_, i) => ({ words: `Shop ${i} is Bills`, problem: 'Service unavailable', tried: true, back: false, ...more })) });
+  assert.match(plain(unsaved({ box: w(1) })), /1 change is not in your sheets yet: Shop 0 is Bills\. Service unavailable\. This phone keeps it/, 'with a full stop behind what Google says'); assert.match(plain(unsaved({ box: { ...w(1), sending: true } })), /Shop 0 is Bills\. Trying again\u2026 Save now/); assert.match(unsaved({ box: { ...w(1), sending: true } }), /data-act="send" disabled/);
+  const at = b => choices(C({}, { more: { box: b } })); assert.match(plain(at(w(1))), /Do not save Save now/); assert.match(plain(at(w(3))), /Do not save these 3 Save now/); assert.match(plain(at(w(1, { back: true }))), /Stop trying Save now/); assert.match(at({ ...w(3), sending: true }), /data-act="drop" disabled/); assert.equal(first('Service unavailable'), 'Service unavailable.'); assert.equal(first('One. Two.'), 'One.'); assert.equal(first(''), '');
+});
+test('what the sheets turned down is named with its reason until it has been read', () => {
+  const shop = (text, category = 'Bills') => ({ what: 'shop', text, category }), no = q => ({ q, text: 'The list is full.', done: false });
+  assert.deepEqual(outcomes([no(shop('KORTA')), no(shop('PEBBLE', 'Health'))]), ['Not saved: Korta is Bills, Pebble is Health. The list is full.']); assert.deepEqual(outcomes(['A', 'B', 'C', 'D', 'E'].map(t => no(shop(t + ' SHOP')))), ['Not saved: A Shop is Bills, B Shop is Bills, C Shop is Bills and 2 more. The list is full.']);
+  assert.deepEqual(outcomes([{ q: shop('KORTA'), text: 'One file has its own line', done: true }, { q: { what: 'undo', of: 'x', name: 'Limit 250' }, text: 'It stays.', done: false }, { q: { what: 'drop', of: 'x', name: 'Pebble is Bills' }, text: 'One line stays.', done: true }]), ['Saved: Korta is Bills. One file has its own line.', 'Not taken back: Limit 250. It stays.', 'Taken back: Pebble is Bills. One line stays.']);
+  assert.equal(heard({ box }), ''); const html = heard({ box: { ...box, told: [no(shop('<img src=x>'))] } }); assert.match(html, /data-act="seen"/); assert.match(html, /note bad/); assert.doesNotMatch(html, /<img/i); assert.doesNotMatch(heard({ box: { ...box, told: [{ ...no(shop('KORTA')), done: true }] } }), /bad/);
+  const again = C({}, { more: { box: { ...box, told: [no(shop('KORTA', 'Gifts'))] } } }); assert.match(plain(SET_PANELS.sort(again)), /Gifts was not saved for it\. The list is full\./, 'where it is asked about again'); assert.doesNotMatch(plain(SET_PANELS.sort(C({}, { more: { box: { ...box, told: [no(shop('PEBBLE'))] } } }))), /was not saved/);
+});
+test('a category that only some card files have is not offered, and the owner learns why', () => {
+  const o = partly => ({ edit: a => { a.partly = partly; } }), at = p => plain(SET_PANELS.sort(C({}, o(p)))); assert.match(at(['Gifts']), /Gifts is missing in some card files, so it cannot be chosen here/); assert.match(at(['Gifts', 'Tools', 'Pets']), /Gifts, Tools and Pets are missing/); assert.match(at(['A', 'B', 'C', 'D']), /4 categories are missing/); assert.doesNotMatch(at([]), /missing/); assert.doesNotMatch(at(['To confirm']), /missing/); assert.doesNotMatch(plain(SET_PANELS.goal(C())), /missing/);
+});

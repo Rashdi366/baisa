@@ -326,4 +326,33 @@ a{color:var(--link)}
 .rules dt em{font-style:normal;font-weight:600;color:var(--game);white-space:nowrap}
 .rules dd{margin:2px 0 0;font-size:13.5px;line-height:1.45;color:var(--t2)}
 
+/* setting things */
+.limval{font-size:52px;font-weight:700;letter-spacing:-.03em;text-align:center;line-height:1.1;padding-top:4px}
+.limval small{font-size:17px;color:var(--t2);font-weight:600;margin-right:8px;letter-spacing:0}
+.limval .f{font-size:.6em}
+.limval .g{color:var(--t3)}
+.chips.mid{justify-content:safe center;margin-left:-18px;margin-right:-18px;padding:2px 18px}
+.keys{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.keys button{height:52px;border-radius:16px;background:var(--s2);font-size:23px;font-weight:500;display:grid;place-items:center}
+.keys button:active{background:var(--s3)}
+.cgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.cgrid button{display:flex;align-items:center;gap:10px;min-height:52px;border-radius:16px;background:var(--s2);padding:6px 10px;font-weight:600;font-size:14px;line-height:1.2;min-width:0}
+.cgrid button span:last-child{min-width:0;overflow-wrap:break-word;hyphens:auto}
+.cgrid button.on{outline:2px solid var(--link)}
+.cgrid .tile{width:34px;height:34px;border-radius:11px;font-size:17px;flex:none}
+.shop{background:var(--s2);border-radius:20px;padding:16px;text-align:center}
+.shop b{display:block;font-size:19px;line-height:1.25;overflow-wrap:anywhere}
+.shop .tile{margin:0 auto 10px}
+.shop .sub{margin-top:4px}
+.field.one{min-height:48px;font-weight:600}
+.note .btn:not(.pri){background:var(--s3);color:var(--t1)}
+#sheetBody>label+.field{margin-top:6px}
+.li .am.small{font-size:14px;max-width:46%;text-align:right;overflow-wrap:anywhere}
+@media (max-width:350px){.chips{gap:4px}.chips button{padding-inline:10px;font-size:13px}.cgrid button{gap:6px;padding:6px;font-size:13px}.cgrid .tile{width:26px;height:26px;border-radius:9px;font-size:14px}}
+@media (max-height:740px){.keys button{height:46px}.limval{font-size:44px;padding-top:0}#sheetBody>*+*{margin-top:9px}}
+
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+/* low screens: the whole keypad and the button below it are in sight without scrolling */
+@media (max-height:700px){#sheet{max-height:calc(100% - var(--top) - 8px)}.keys{gap:6px}.keys button{height:42px;position:relative}.keys button:after{content:"";position:absolute;inset:-3px}.cgrid{gap:6px}.cgrid button{min-height:46px;padding-block:4px}#sheetBody .note{padding:8px 12px}}
+@media (max-height:600px){.limval{font-size:36px}.limval~.chips,#sheetBody:has(.keys)>.sub{display:none}}

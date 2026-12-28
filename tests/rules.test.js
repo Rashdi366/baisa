@@ -92,6 +92,7 @@ test('a limit set in the middle of a month does not judge the days before it aga
   assert.deepEqual([was, low, twice, always].map(f => f.limit()), [300, 30, 30, 30], 'the month as a whole goes by its last limit'); assert.equal(low.limit(K(2026, 11)), 300);
   assert.deepEqual([was, low, always].map(f => badges(f, 0).find(b => b.title === 'Under even pace on the 15th').got), [true, true, false], '18.600 against 145.161 and 14.516');
   const waits = new Figures(sample({ today: dec(21), edit: a => { a.limit.list = [first]; } }), [{ what: 'limit', start: dec(1), limit: 30 }]); assert.deepEqual([waits.limit(), waits.limit(waits.month, dec(20)), waits.limit(waits.month, dec(21))], [30, 300, 30], 'also while it waits on the phone');
+  const again = new Figures(sample({ today: dec(21), edit: a => { a.limit.list = [first, [dec(1), 280, dec(12)]]; } }), [{ what: 'limit', start: dec(1), limit: 30 }]); assert.deepEqual([11, 12, 20, 21].map(d => again.limit(again.month, dec(d))), [300, 280, 280, 30], 'and the one from earlier this month stays for its days');
 });
 test('a run is made of days that follow each other', () => {
   const days = (...d) => d.map(([day, kept]) => ({ day, kept })); assert.deepEqual(runs(days([1, true], [2, true], [5, true], [6, null]), 'kept'), { now: 1, best: 2, end: 2, first: {}, to: 5 }, 'nothing is known about the 3rd and the 4th, and the 6th has no verdict'); assert.equal(runs(days([1, true], [2, true], [3, true]), 'kept').first[3], 3);

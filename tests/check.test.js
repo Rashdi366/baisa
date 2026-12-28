@@ -47,7 +47,7 @@ test('each trouble shows on its own line', async () => {
 test('the marks are also there for those who listen, and a refused key has a way out', async () => {
   const bad = await run({ asker: async () => { throw new BridgeError('key'); } }), html = checkScreen(bad, {});
   assert.match(html, /Paired with your spreadsheet<span class="vh">: No\.<\/span>/); assert.match(html, /data-act="newcode"/); assert.doesNotMatch(checkScreen(await run(), {}), /newcode/);
-  const q = PANELS.unpair({}); assert.match(q, /Forget the code on this phone\?/); assert.match(q, /data-act="close">Keep it/); assert.match(html, /data-act="sheet" data-v="unpair"/);
+  const q = PANELS.unpair({ box: { waiting: [] } }); assert.match(q, /Forget the code on this phone\?/); assert.match(q, /data-act="close">Keep it/); assert.match(html, /data-act="sheet" data-v="unpair"/);
 });
 
 test('text from outside stays text', async () => {

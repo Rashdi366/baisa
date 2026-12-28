@@ -95,7 +95,7 @@ export const rulesPanel = c => `${head('How it works')}<div class="sub">Everythi
     <div><dt>Kept day <em>${WORTH.day} points</em></dt><dd>A day on which card ${esc(c.f.main)} spent no more than that share. A day without spending always counts.</dd></div>
     <div><dt>Good week <em>${WORTH.week} points</em></dt><dd>${WEEK.kept} or more kept days between Sunday and Saturday.</dd></div>
     <div><dt>Stars for a month <em>${WORTH.star} points each</em></dt><dd>3 within the limit, 2 when slightly over (up to ${fmt(c.f.slight * 100, 0)}%), 1 for a month below your usual one.</dd></div>
-    ${c.f.goal ? `<div><dt>Day ${esc(without(c.f))}</dt><dd>Nothing bought in that category on any card. It counts towards the weekly goal and two badges.${c.choices ? ' You can choose another category in Settings.' : ''}</dd></div>` : ''}
+    ${c.f.goal ? `<div><dt>Day ${esc(without(c.f))}</dt><dd>Nothing bought in that category on any card. It counts towards the weekly goal and two badges. You can choose another category in Settings.</dd></div>` : ''}
     <div><dt>Days the sheets have not reached</dt><dd>They count neither for you nor against you. A day counts once the sheets have gone past it, and a month gets its stars once it is complete.</dd></div>
     <div><dt>Level</dt><dd>A bad day never takes points away. Level 1 starts at ${fmt(startOf(1), 0)} points, level 5 at ${fmt(startOf(5), 0)}, level 6 at ${fmt(startOf(6), 0)}.</dd></div>
   </dl>`;

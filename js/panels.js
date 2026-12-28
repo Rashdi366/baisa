@@ -4,6 +4,7 @@ import { amount, fmt, fmtShort, nice, niceHtml } from './format.js';
 import { icon, tile } from './look.js';
 import { rulesPanel as rules } from './play.js';
 import { scopeName } from './screens.js';
+import { choices, nameIt, SET_PANELS } from './set.js';
 import { clock, dayName, monthName, WEEKDAY, weekday, parts } from './time.js';
 import { esc, head, moment } from './ui.js';
 
@@ -24,14 +25,14 @@ function buy(c) {
   if (!r) return `${head('Purchase')}<div class="sub">This purchase is no longer in the sheets.</div>`;
   const name = f.nameOf(r.shop), shown = nice(name), p = parts(r.day), card = f.card(r.card);
   return `<div class="txtop pull">${tile(r.cat, 'lg')}<h2 id="sheetTitle" tabindex="-1">${niceHtml(name)}</h2>${shown !== r.shop && !nameless(r.shop) ? `<div class="sub">${esc(r.shop)}</div>` : ''}${amount(r.amt, { list: true })}</div>
-    <div>${kv('When', `${WEEKDAY[weekday(r.day)].slice(0, 3)} ${dayName(r.day)} ${p.y}${r.minute ? ', ' + clock(r.minute) : ''}`)}${kv('Card', `${esc(card.kind)} card ${esc(r.card)}`)}${kv('Category', esc(r.cat))}${r.charged ? kv('Charged in', esc(r.charged)) : ''}${r.note ? kv('Note', esc(r.note)) : ''}</div>${c.nameIt ? c.nameIt(c, r) : ''}`;
+    <div>${kv('When', `${WEEKDAY[weekday(r.day)].slice(0, 3)} ${dayName(r.day)} ${p.y}${r.minute ? ', ' + clock(r.minute) : ''}`)}${kv('Card', `${esc(card.kind)} card ${esc(r.card)}`)}${kv('Category', esc(r.cat))}${r.charged ? kv('Charged in', esc(r.charged)) : ''}${r.note ? kv('Note', esc(r.note)) : ''}</div>${nameIt(c, r)}`;
 }
 
 function settings(c) {
   const { f, look, build, sync } = c, at = v => (v == null ? '\u2013' : `${dayName(Math.floor(v))}${v % 1 ? ', ' + clock(Math.round(v % 1 * 1440) % 1440) : ''}`);
   const choice = (v, label) => `<button class="${look === v ? 'on' : ''}" aria-pressed="${look === v}" data-act="look" data-v="${v}">${label}</button>`;
   return `${head('Settings')}
-  ${c.choices ? c.choices(c) : ''}
+  ${choices(c)}
   <div class="kv"><span>Look</span><span class="ctl" role="group" aria-label="Look">${choice('auto', 'Like the phone')}${choice('dark', 'Dark')}${choice('light', 'Light')}</span></div>
   <h3 class="hd">Your sheets</h3>
   <div>${kv('Complete up to', at(f.status.to))}${kv('Last bank email', at(f.status.mail))}${kv('Email script', f.status.update == null ? '\u2013' : `last round ${at(f.status.update)}`)}${kv('Last problem', esc(f.status.problem || 'None'))}</div>
@@ -41,8 +42,8 @@ function settings(c) {
 }
 
 /** The question before this phone forgets the code. It must also work when there are no figures. */
-const unpair = () => `${head('Forget the code on this phone?')}
-  <p class="sub">You need a new code to use Baisa here again. Your sheets do not change.</p>
+const unpair = c => `${head('Forget the code on this phone?')}
+  <p class="sub">You need a new code to use Baisa here again. Your sheets do not change.</p>${c.box.waiting.length ? `<div class="note bad">What is not in your sheets yet would be lost: ${esc(c.box.waiting.map(w => w.words).join(', '))}.</div>` : ''}
   <div class="btns"><button class="btn" data-act="forget">Forget it</button><button class="btn pri" data-act="close">Keep it</button></div>`;
 
-export const PANELS = { scope, buy, settings, unpair, rules };
+export const PANELS = { scope, buy, settings, unpair, rules, ...SET_PANELS };
