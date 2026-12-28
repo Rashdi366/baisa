@@ -1,0 +1,102 @@
+/* Baisa. One style sheet, no outside parts. Dark and light come from the phone, or from data-look on <html>. */
+
+:root{
+  --font:-apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,"Segoe UI",Roboto,sans-serif;
+  --good:#0aac23; --warn:#fbb315; --serious:#f18a59; --crit:#dc3c3d;
+  color-scheme:light dark;
+  --bg:light-dark(#F3F5F7,#0C151D);
+  --s1:light-dark(#FFFFFF,#14202B);
+  --s2:light-dark(#EEF1F4,#1C2A37);
+  --s3:light-dark(#E3E8EC,#263645);
+  --seg-on:light-dark(#FFFFFF,#34485A);
+  --hair:light-dark(rgba(16,23,29,.09),rgba(255,255,255,.08));
+  --grid:light-dark(#E7EBEF,#22303D);
+  --axis:light-dark(#C2C9D0,#3A4958);
+  --t1:light-dark(#10171D,#F2F5F7);
+  --t2:light-dark(#5B6772,#9AA8B4);
+  --t3:light-dark(#7C8792,#74828F);
+  --series:light-dark(#257de0,#338ced);
+  --prev:light-dark(#8591A0,#6B7A88);
+  --link:light-dark(#1B64BE,#5AA7F2);
+  --on-link:light-dark(#FFFFFF,#06121C);
+  --game:light-dark(#6a4ce2,#9887ef);
+  --on-game:light-dark(#FFFFFF,#0E0A24);
+  --good-text:light-dark(#006c10,#53c556);
+  --crit-text:light-dark(#B92C2D,#F38585);
+  --glass:light-dark(rgba(255,255,255,.8),rgba(24,36,48,.74));
+  --scrim:light-dark(rgba(16,23,29,.38),rgba(3,8,12,.62));
+  --top:env(safe-area-inset-top,0px);
+  --low:env(safe-area-inset-bottom,0px);
+}
+:root[data-look="light"]{color-scheme:light}
+:root[data-look="dark"]{color-scheme:dark}
+
+*{box-sizing:border-box;margin:0}
+[hidden]{display:none!important}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}      /* heard, not seen */
+html,body{height:100%;overflow:hidden;overscroll-behavior:none}
+body{font-family:var(--font);background:var(--bg);color:var(--t1);font-size:16px;line-height:1.35;-webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:inherit;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:manipulation}
+button:focus-visible,input:focus-visible,textarea:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--link);outline-offset:2px}
+h1,h2,h3{font-weight:700;letter-spacing:-.01em;line-height:1.2}
+h1:focus,h2:focus{outline:none}                                     /* gets the focus so that it is read out; there is nothing to press */
+#askTitle{font-size:19px;margin-bottom:6px}
+a{color:var(--link)}
+
+/* the frame */
+#app{position:fixed;inset:0;display:flex;flex-direction:column;background:var(--bg);overflow:hidden;padding-top:var(--top)}
+.views{position:relative;flex:1;min-height:0;width:100%;max-width:560px;margin:0 auto}
+.view{position:absolute;inset:0;overflow-y:auto;overscroll-behavior:contain;padding:8px 16px calc(24px + var(--low));display:none;scrollbar-width:none;background-repeat:no-repeat}
+.view::-webkit-scrollbar{display:none}
+.view.on{display:block}
+.view>*+*{margin-top:12px}
+.top{display:flex;align-items:center;gap:10px;min-height:48px}
+.sp{flex:1}
+.vt{font-size:30px;font-weight:700;letter-spacing:-.02em;line-height:1.1}
+.sub{color:var(--t2);font-size:13px;line-height:1.4}
+.card{background:var(--s1);border-radius:26px;padding:16px;border:1px solid var(--hair)}
+.ch{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:6px}
+.ch h2,.ch h3{font-size:15px}
+.lk{color:var(--link);font-weight:600;font-size:14px;min-height:44px;min-width:44px;margin:-8px 0;display:inline-flex;align-items:center}
+.pill{display:inline-flex;align-items:center;gap:8px;height:44px;padding:0 16px;border-radius:999px;background:var(--s2);font-weight:600;font-size:15px;white-space:nowrap}
+.pill .ic{color:var(--t2)}
+.iconbtn{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:var(--s2);flex:none}
+.btns{display:flex;gap:8px;margin-top:16px}
+.btn{flex:1;min-height:46px;padding:6px 14px;border-radius:999px;background:var(--s2);font-weight:600;font-size:15px;display:flex;align-items:center;justify-content:center;gap:8px;text-align:center}
+.btn.pri{background:var(--link);color:var(--on-link)}
+.btn:disabled{opacity:.4;cursor:default}
+.note{background:var(--s2);border-radius:16px;padding:11px 13px;font-size:13.5px;color:var(--t2);line-height:1.45}
+.note.bad{color:var(--crit-text)}
+.kv{display:flex;justify-content:space-between;gap:14px;padding:11px 0;font-size:15px;align-items:baseline}
+.kv+.kv{border-top:1px solid var(--hair)}
+.kv>:first-child{color:var(--t2);flex:none}
+.kv>:last-child{font-weight:600;text-align:right;overflow-wrap:anywhere}
+
+/* before the app knows its spreadsheet */
+.hello{min-height:100%;display:flex;flex-direction:column;justify-content:center;gap:14px;max-width:430px;margin:0 auto}
+.hello .mark{width:92px;height:92px;border-radius:22px;display:block;border:1px solid var(--hair)}
+.hello h1{font-size:30px;letter-spacing:-.02em}
+.hello p{color:var(--t2);font-size:15px;line-height:1.5}
+.steps{list-style:none;counter-reset:n}
+.steps.card{padding:6px 16px}
+.steps li{counter-increment:n;display:flex;gap:12px;padding:10px 0;font-size:15px;line-height:1.45}
+.steps li+li{border-top:1px solid var(--hair)}
+.steps li:before{content:counter(n);flex:none;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-size:13px;font-weight:700;background:var(--s3)}
+.field{display:block;width:100%;min-height:84px;resize:none;border-radius:16px;border:1px solid var(--axis);background:var(--s2);color:var(--t1);padding:12px 14px;font:500 16px/1.4 var(--font);overflow-wrap:anywhere}
+.field::placeholder{color:var(--t3)}
+
+/* what was checked */
+.chk{display:flex;gap:12px;padding:11px 0;align-items:flex-start}
+.chk+.chk{border-top:1px solid var(--hair)}
+.chk i{flex:none;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:13px;font-weight:800;color:#fff;background:var(--axis)}
+.chk.yes i{background:var(--good)}
+.chk.no i{background:var(--crit)}
+.chk.maybe i{background:var(--warn);color:#0b0b0b}
+.chk b{display:block;font-size:15px;font-weight:600}
+.chk span{display:block;color:var(--t2);font-size:13px;line-height:1.4;margin-top:1px;overflow-wrap:anywhere}
+
+/* a short message at the top */
+.toast{position:absolute;left:50%;top:calc(10px + var(--top));transform:translate(-50%,-180%);background:var(--t1);color:var(--bg);padding:10px 16px;border-radius:20px;font-size:14px;font-weight:600;z-index:70;transition:transform .3s cubic-bezier(.2,.9,.25,1),opacity .3s;opacity:0;max-width:88%;width:max-content;text-align:center;visibility:hidden}
+.toast.on{transform:translate(-50%,0);opacity:1;visibility:visible}
+
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
