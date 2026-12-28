@@ -2,6 +2,7 @@
 import { ALL, nameless } from './figures.js';
 import { amount, fmt, fmtShort, nice, niceHtml } from './format.js';
 import { icon, tile } from './look.js';
+import { rulesPanel as rules } from './play.js';
 import { scopeName } from './screens.js';
 import { clock, dayName, monthName, WEEKDAY, weekday, parts } from './time.js';
 import { esc, moment } from './ui.js';
@@ -45,4 +46,4 @@ const unpair = () => `${head('Forget the code on this phone?')}
   <p class="sub">You need a new code to use Baisa here again. Your sheets do not change.</p>
   <div class="btns"><button class="btn" data-act="forget">Forget it</button><button class="btn pri" data-act="close">Keep it</button></div>`;
 
-export const PANELS = { scope, buy, settings, unpair };
+export const PANELS = { scope, buy, settings, unpair, rules };

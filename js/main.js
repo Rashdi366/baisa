@@ -6,6 +6,7 @@ import { ALL, Figures } from './figures.js';
 import { icon } from './look.js';
 import { PANELS } from './panels.js';
 import { isApple, isStandalone } from './phone.js';
+import { badge, game, goals, starLine, starTile } from './play.js';
 import { activity, feed, tint, today, trends } from './screens.js';
 import { store } from './store.js';
 import { Sync } from './sync.js';
@@ -24,7 +25,7 @@ const S = {
 const keepView = () => store.set('view', { scope: S.scope, chart: S.chart, list: S.list });
 let F = null, look = store.get('look') || 'auto';
 
-const TABS = { today: ['Today', 'home', today], trends: ['Trends', 'bars', trends], activity: ['Activity', 'list', activity] };
+const TABS = { today: ['Today', 'home', today], trends: ['Trends', 'bars', trends], activity: ['Activity', 'list', activity], goals: ['Goals', 'trophy', goals] };
 
 const PAPER = { dark: '#0C151D', light: '#F3F5F7' };
 /** Dark, light, or like the phone. The area around the clock takes the same colour. */
@@ -57,7 +58,7 @@ function figures() {
 }
 function fit() { const no = S.part === 'limit' ? F.main : S.scope; S.month = Math.max(F.first(no), Math.min(F.month, S.month)); S.year = Math.max(yearOf(F.first(no)), Math.min(yearOf(F.month), S.year)); }
 
-const context = () => ({ f: F, s: S, sync: { ...sync.line, pair: sync.pair }, look, build: BUILD, after: [], do: act });
+const context = () => ({ f: F, s: S, sync: { ...sync.line, pair: sync.pair }, look, build: BUILD, after: [], do: act, badge, goal: starLine, stars: starTile, game });
 
 /** Which screen: a visitor in Safari, a phone without a pairing, a first visit, the connection check, or the app itself. */
 function place() {
@@ -172,6 +173,7 @@ const ACTS = {
   tab: v => { closeSheet(); fresh({ tab: v, cat: null, more: false }); },
   trend: v => fresh({ tab: 'trends', cat: null, more: false, period: 'month', month: F.month, part: v === 'limit' ? 'limit' : 'spending', ...(v === 'all' ? { scope: ALL } : {}) }),
   part: v => go({ part: v, more: false }),
+  against: v => fresh({ tab: 'trends', cat: null, more: false, part: 'limit', period: 'month', month: +v }),
   period: v => go({ period: v, more: false }),
   month: v => go({ month: S.month + +v, more: false }),
   year: v => go({ year: S.year + +v, more: false }),

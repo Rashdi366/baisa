@@ -99,8 +99,8 @@ export class Figures {
   running(scope, k, cat) { return this.keep(`run ${scope} ${k} ${cat || ''}`, () => { let s = 0; return this.days(scope, k, cat).map(v => (s = round3(s + v))); }); }
   total(scope, k, cat) { return this.keep(`total ${scope} ${k} ${cat || ''}`, () => sum(this.list(scope, k, cat).map(r => r.amt))); }
 
-  /** A month the card's Summary lists but for which there is no tab, so nothing is known about it. */
-  lost(no, k) { return this.differs.some(d => d.card === no && d.k === k && d.rows == null); }
+  /** A month the card's Summary lists but for which there is no tab, so nothing is known about it. For all cards: when it is so for one of them. */
+  lost(scope, k) { return this.differs.some(d => d.rows == null && d.k === k && (scope === ALL || d.card === scope)); }
 
   /** The first month there are figures for. */
   first(scope) { return this.keep(`first ${scope}`, () => Math.min(this.month, ...this.in(scope).flatMap(c => c.months))); }
@@ -109,7 +109,7 @@ export class Figures {
   average(scope, a, b) {
     return this.keep(`average ${scope} ${a} ${b}`, () => {
       const c = scope === ALL ? null : this.card(scope), from = Math.max(c?.from ?? this.first(scope), a), to = Math.min(b, this.month - 1, c?.until ?? Infinity), all = [];
-      for (let m = from; m <= to; m++) all.push(this.total(scope, m));
+      for (let m = from; m <= to; m++) if (!this.lost(scope, m)) all.push(this.total(scope, m));
       return all.length ? all.reduce((x, y) => x + y, 0) / all.length : null;
     });
   }

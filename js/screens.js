@@ -68,20 +68,21 @@ function unlike(list) {
 // ── Today ───────────────────────────────────────────────────────────────────
 
 /** Where an even pace would be: today, or on the last day the sheets reach. */
-const evenBy = (f, known) => 'Even pace' + (known === dateIn(f.today) ? ' today' : known ? ` by ${known} ${shortMonth(f.month)}` : '');
+const evenBy = ({ f, sync }, known) => 'Even pace' + (sync.today && known === dateIn(f.today) ? ' today' : known ? ` by ${known} ${shortMonth(f.month)}` : '');
 
 function hero(c) {
   const { f } = c, k = f.month, no = f.main, limit = f.limit(), spent = f.total(no, k), left = round3(limit - spent), over = left < 0, st = standing(f), known = f.known(no, k), n = daysIn(k), even = round3(pace(f)), p = fmt(Math.abs(left)).split('.');
+  if (f.lost(no, k)) return `<section class="hero" style="--st:var(--${st.key})" aria-label="Card ${esc(no)} in ${monthName(k)}"><div class="hl"><span class="sub">Card ${esc(no)} \u00b7 ${monthName(k)}</span>${pill(st)}</div><div class="sub" style="margin-top:10px">The file of this card has no tab for ${monthName(k)}, so it is not known what is left of the limit of ${fmtShort(limit)}.</div></section>`;
   const colour = st.key === 'good' ? 'var(--series)' : `var(--${st.key})`, at = v => (Math.max(0, Math.min(1, v || 0)) * 100).toFixed(2) + '%', rest = n - dateIn(f.today), next = f.coming();
   const meter = over
     ? `<div class="meter" style="--mc:${colour}"><div class="fill" style="width:100%"></div><div class="tick" style="left:${at(limit / spent)}"></div></div><div class="mlab"><span class="abs" style="right:${at(1 - limit / spent)};padding-right:8px">Limit ${fmt(limit)}</span></div>`
-    : `<div class="meter" style="--mc:${colour}"><div class="fill" style="width:${at(spent / limit)}"></div>${rest && known ? `<div class="pace" style="left:${at(even / limit)}"></div>` : ''}</div><div class="mlab"><span>${rest && known ? `<i class="pk"></i>even pace${known === dateIn(f.today) ? ' today' : ''}` : ''}</span><span>Limit ${fmt(limit)}</span></div>`;
+    : `<div class="meter" style="--mc:${colour}"><div class="fill" style="width:${at(spent / limit)}"></div>${rest && known ? `<div class="pace" style="left:${at(even / limit)}"></div>` : ''}</div><div class="mlab"><span>${rest && known ? `<i class="pk"></i>even pace${c.sync.today && known === dateIn(f.today) ? ' today' : ''}` : ''}</span><span>Limit ${fmt(limit)}</span></div>`;
   return `<section class="hero" style="--st:var(--${st.key})" aria-label="Card ${esc(no)} in ${monthName(k)}">
     <div class="hl"><span class="sub">Card ${esc(no)} \u00b7 ${monthName(k)}</span>${pill(st)}</div>
     <div class="big" role="img" aria-label="${fmt(Math.abs(left))} ${over ? 'over the limit' : 'left'}"><span class="amt">${p[0]}<span class="f">.${p[1]}</span></span><span class="w">${over ? 'over' : 'left'}</span></div>
     ${c.goal ? c.goal(c) : ''}
     <div aria-hidden="true">${meter}</div>
-    <div class="stats"><div><small>Spent</small><b>${fmt(spent)}</b></div><div><small>${evenBy(f, known)}</small><b>${known ? fmt(even) : '\u2013'}</b></div><div><small>Days left</small><b>${rest}</b></div></div>
+    <div class="stats"><div><small>Spent</small><b>${fmt(spent)}</b></div><div><small>${evenBy(c, known)}</small><b>${known ? fmt(even) : '\u2013'}</b></div><div><small>Days left</small><b>${rest}</b></div></div>
     <div class="btns">${c.canSet ? '<button class="btn" data-act="sheet" data-v="limit">Set limit</button>' : ''}<button class="btn pri" data-act="trend" data-v="limit">See the trend</button></div>
     ${next ? `<div class="sub" style="margin-top:10px">A new limit of ${fmt(next[1])} starts on 1 ${monthName(next[0])}.</div>` : ''}
   </section>`;
@@ -120,7 +121,7 @@ function monthCard(c) {
   const { f, s } = c, lim = s.part === 'limit', no = lim ? f.main : s.scope, k = s.month, n = daysIn(k), first = firstDay(k), running = k === f.month, limit = f.limit(k);
   const days = f.days(no, k), run = f.running(no, k), total = f.total(no, k), bars = s.chart === 'bars', known = days.length;
   const before = !lim && k > f.first(no) ? f.running(no, k - 1) : null, ahead = lim && running && known && known < n && !bars ? round3(total / known * n) : null;
-  const cap = lim ? (total > limit ? `${fmt(total - limit)} above ${fmtShort(limit)}` : `${fmt(limit - total)} left of ${fmtShort(limit)}`) : running ? (known > 1 ? `1\u2013${known} ${shortMonth(k)} \u00b7 spent so far` : 'spent so far') : `spent in ${monthName(k)}`;
+  const cap = no !== ALL && f.lost(no, k) ? 'not known' : lim ? (total > limit ? `${fmt(total - limit)} above ${fmtShort(limit)}` : `${fmt(limit - total)} left of ${fmtShort(limit)}`) : running ? (known > 1 ? `1\u2013${known} ${shortMonth(k)} \u00b7 spent so far` : 'spent so far') : `spent in ${monthName(k)}`;
   const marks = d => [...new Set(f.list(no, k).filter(r => dateIn(r.day) === d && r.amt > 0).map(r => markOf(r.cat)))].slice(0, 5).join(' ');
   const read = d => {
     const date = shortDay(first + d - 1);
@@ -148,10 +149,11 @@ function monthCard(c) {
 
 function limitTiles(c) {
   const { f, s } = c, k = s.month, no = f.main, n = daysIn(k), limit = f.limit(k), run = f.running(no, k), total = f.total(no, k), known = run.length;
+  if (f.lost(no, k)) return '';
   if (k === f.month) {
     const even = pace(f, k), prev = k > f.first(no) ? f.running(no, k - 1) : null, then = prev && prev.length && known ? prev[Math.min(known, prev.length) - 1] : null, ahead = known ? total / known * n : 0;
     return tiles([
-      [evenBy(f, known), known ? fmt(even) : '\u2013', !known ? '' : total > even ? `${fmt(total - even)} above it` : `${fmt(even - total)} under it`],
+      [evenBy(c, known), known ? fmt(even) : '\u2013', !known ? '' : total > even ? `${fmt(total - even)} above it` : `${fmt(even - total)} under it`],
       [then == null ? 'Month before' : `${monthName(k - 1)} by now`, then == null ? '\u2013' : fmt(then), then == null ? '' : total > then ? `${fmt(total - then)} more now` : `${fmt(then - total)} less now`],
       ['At this rate', known ? '\u2248 ' + fmt(ahead, 0) : '\u2013', `by ${n} ${shortMonth(k)}`]
     ]);
@@ -200,7 +202,7 @@ function insights(c) {
 
 function yearCard(c) {
   const { f, s } = c, lim = s.part === 'limit', no = lim ? f.main : s.scope, y = s.year, years = f.years(no), base = y * 12;
-  const months = Array.from({ length: 12 }, (_, i) => (base + i < f.first(no) || base + i > f.month ? null : f.total(no, base + i))), have = months.filter(v => v != null), total = sum(have);
+  const months = Array.from({ length: 12 }, (_, i) => (base + i < f.first(no) || base + i > f.month || (no !== ALL && f.lost(no, base + i)) ? null : f.total(no, base + i))), have = months.filter(v => v != null), total = sum(have);
   const last = months.length - 1 - [...months].reverse().findIndex(v => v != null), pick = months[s.picked - 1] != null ? s.picked : last + 1, k = base + pick - 1, v = months[pick - 1], running = k === f.month;
   const usual = y === yearOf(f.month) ? f.usual(no) : f.average(no, base, base + 11), limits = months.map((m, i) => (m == null ? null : f.limit(base + i))), one = new Set(limits.filter(x => x != null)).size === 1;
   const line = lim ? (one ? { at: limits.find(x => x != null), label: 'Limit ' + fmt(limits.find(x => x != null), 0) } : { steps: limits, label: 'Limit' }) : usual ? { at: usual, label: 'Avg ' + fmt(usual, 0) } : null;
