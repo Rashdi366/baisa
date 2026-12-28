@@ -1,7 +1,7 @@
 // Talking to the bridge: the small script in the owner's own spreadsheet.
 // Its address and the key come from the pairing code. Neither is part of this app's files.
 
-/** kind: offline, unreachable, down, slow, garbled, or the bridge's own word: key, request, busy, refused, failed. */
+/** kind: offline, unreachable, down, slow, garbled, strange, or the bridge's own word: key, request, busy, refused, failed. */
 export class BridgeError extends Error {
   constructor(kind, text) { super(text || kind); this.name = 'BridgeError'; this.kind = kind; }
 }
@@ -54,7 +54,8 @@ const WORDS = {
   garbled: 'The answer from your spreadsheet could not be read. Try again in a moment.',
   key: 'This pairing is no longer valid. Get a new code on the Phone tab of your spreadsheet.',
   request: 'The app and the script in your spreadsheet do not understand each other. One of the two may be older than the other.',
-  busy: 'Your spreadsheet is busy with another change. Try again in a moment.'
+  busy: 'Your spreadsheet is busy with another change. Try again in a moment.',
+  strange: 'The app could not use the answer. It may be older than the script in your spreadsheet: close it and open it again.'
 };
 /** One sentence for the person about what went wrong. */
 export function explain(err) {

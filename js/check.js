@@ -1,6 +1,7 @@
 // The connection check: what works on this phone and what does not, in words that can be read out or sent on as a screenshot.
 import { ask, explain, BridgeError } from './bridge.js';
 import { BUILD } from './build.js';
+import { icon } from './look.js';
 import { filesKept } from './worker.js';
 import { insets, isStandalone, screenFits } from './phone.js';
 import { esc, moment } from './ui.js';
@@ -21,19 +22,22 @@ export function keeping(opened, home, now = Date.now()) {
   return new Date(opened.first).toDateString() === new Date(now).toDateString() ? ['maybe', `${so} Open it again tomorrow: then this is certain.`] : ['yes', so];
 }
 
-/** pair and opened as kept on the phone. Returns lines { state, title, text }; refused is set when the key is no longer valid. */
-export async function runChecks({ pair, opened, asker = ask, kept = filesKept, home = isStandalone(), room = { width: innerWidth, height: innerHeight, full: screen.height, ...insets() } }) {
+/** pair and opened as kept on the phone; read fetches the figures and says how that went. Returns lines { state, title, text }; refused is set when the key is no longer valid. */
+export async function runChecks({ pair, opened, read, asker = ask, kept = filesKept, home = isStandalone(), room = { width: innerWidth, height: innerHeight, full: screen.height, ...insets() } }) {
   const lines = [], add = (state, title, text) => lines.push({ state, title, text });
   add(home ? 'yes' : 'maybe', 'Opened from the Home Screen', home ? 'Without Safari around it.' : 'No, this is a browser window. Add it to the Home Screen and open it there.');
   add(!home || screenFits(room) ? 'yes' : 'maybe', 'Fits the screen', `${room.width} × ${room.height} points, on a screen ${room.full} high. ${room.top} kept free for the clock, ${room.bottom} for the home bar.`);
 
-  const began = Date.now(), secs = () => ((Date.now() - began) / 1000).toFixed(1);
+  let began = Date.now(); const secs = () => ((Date.now() - began) / 1000).toFixed(1);
   if (!pair) add('no', 'Paired with your spreadsheet', 'Not yet.');
   else {
     try {
       const a = await asker(pair.id, { do: 'hello', key: pair.key });
       add('yes', 'Your spreadsheet answers', `In ${secs()} seconds. Script ${a.build}, app ${BUILD}.`);
       add('yes', 'Paired with your spreadsheet', `Since ${moment(pair.since)}.`);
+      began = Date.now();
+      const f = read && await read();
+      if (f) add(f.failed ? 'no' : 'yes', 'Reads your sheets', f.failed ? `${f.problem}${f.at ? ` The figures in the app are from ${moment(f.at)}.` : ''}` : `In ${secs()} seconds.`);
     } catch (err) {
       const refused = lines.refused = err instanceof BridgeError && err.kind === 'key';
       add(refused ? 'yes' : 'no', 'Your spreadsheet answers', refused ? `In ${secs()} seconds.` : explain(err));
@@ -47,8 +51,7 @@ export async function runChecks({ pair, opened, asker = ask, kept = filesKept, h
   return lines;
 }
 
-/** asking: the question before this phone forgets the code. */
-export const checkScreen = (lines, { busy = false, asking = false } = {}) => `<div class="top"><h1 class="vt">Connection check</h1></div>
+export const checkScreen = (lines, { busy = false } = {}) => `<div class="top"><button class="iconbtn" data-act="screen" data-v="" aria-label="Back">${icon('back')}</button><h1 class="vt">Connection check</h1></div>
   <section class="card" aria-busy="${busy}">${lines.map(l => `<div class="chk ${esc(l.state)}"><i aria-hidden="true">${MARKS[l.state][0]}</i><div><b>${esc(l.title)}<span class="vh">: ${MARKS[l.state][1]}.</span></b><span>${esc(l.text)}</span></div></div>`).join('') || '<div class="sub" role="status">Checking…</div>'}</section>
-  ${asking ? `<section class="card" role="alertdialog" aria-labelledby="askTitle" aria-describedby="askText"><h2 id="askTitle" tabindex="-1">Forget the code on this phone?</h2><p class="sub" id="askText">You need a new code to use Baisa here again. Your sheets do not change.</p><div class="btns"><button class="btn pri" data-act="keep">Keep it</button><button class="btn" data-act="forget">Forget it</button></div></section>`
-    : `${lines.refused ? '<div class="btns"><button class="btn pri" data-act="newcode">Enter a new code</button></div>' : ''}<div class="btns"><button class="btn" data-act="unpair">Unpair this phone</button><button class="btn ${lines.refused ? '' : 'pri'}" data-act="check" ${busy ? 'disabled' : ''}>${busy ? 'Checking…' : 'Check again'}</button></div>`}`;
+  ${lines.refused ? '<div class="btns"><button class="btn pri" data-act="newcode">Enter a new code</button></div>' : ''}
+  <div class="btns"><button class="btn" data-act="sheet" data-v="unpair">Unpair this phone</button><button class="btn ${lines.refused ? '' : 'pri'}" data-act="check" ${busy ? 'disabled' : ''}>${busy ? 'Checking…' : 'Check again'}</button></div>`;

@@ -2,7 +2,7 @@
 import { startWorker } from './worker.js';
 
 /** The app says here when switching would take something away, such as text being typed. If the app itself is broken, nothing holds the update back. */
-const free = () => { try { return !globalThis.baisaBusy?.(); } catch { return true; } };
+const free = () => { try { return !globalThis.baisaBusy?.(document.hidden); } catch { return true; } };
 
 let waiting = null;
 const tryNow = () => { if (waiting && free()) { const apply = waiting; waiting = null; apply(); } };

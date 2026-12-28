@@ -1,0 +1,146 @@
+// The figures as the bridge sends them, made ready for every question the screens ask.
+// Nothing here knows a card, a shop or a year: it all comes with the answer.
+import { dateIn, daysIn, firstDay, monthNamed, monthOf, yearOf } from './time.js';
+
+export const TO_CONFIRM = 'To confirm';
+export const ALL = 'all';
+export const NO_NAME = 'No shop name';
+
+/** To three decimals, as the sheets show amounts. */
+export const round3 = n => Math.round((n + (n < 0 ? -1e-9 : 1e-9)) * 1000) / 1000;
+export const sum = a => round3(a.reduce((x, y) => x + y, 0));
+
+/** The bank sends some purchases without a name, or with the words "no name". */
+export const nameless = shop => /^[^\p{L}\p{N}]*(no name[^\p{L}\p{N}]*)?$/iu.test(shop);
+
+/** Whether an answer has everything the screens count on. An app that has just been updated can meet figures it kept in an older shape. */
+function whole(a) {
+  const num = x => typeof x === 'number' && Number.isFinite(x), list = Array.isArray;
+  return num(a?.now?.day) && num(a.now.minute) && num(a.limit?.slight) && list(a.limit.list) && a.limit.list.length > 0 && a.limit.list.every(l => list(l) && num(l[0]) && num(l[1]))
+    && list(a.cards) && a.cards.some(c => c?.main) && a.cards.every(c => list(c?.months) && c.months.every(m => num(m?.start) && list(m.rows) && m.rows.every(r => list(r) && typeof r[2] === 'string' && num(r[3]))))
+    && [a.categories, a.skipped, a.named, a.differs].every(list) && !!a.status && typeof a.status === 'object';
+}
+
+export class Figures {
+  /** answer: what the bridge said to "read". changes: what was set on this phone but is not in the sheets yet. */
+  constructor(answer, changes = []) {
+    if (!whole(answer)) throw new TypeError('These are not figures this version can show.');
+    this.today = answer.now.day; this.minute = answer.now.minute; this.month = monthOf(this.today);
+    this.slight = answer.limit.slight;
+    this.limits = answer.limit.list.map(([from, limit]) => [monthOf(from), limit]).sort((a, b) => a[0] - b[0]);
+    this.cards = answer.cards.map(c => ({ no: c.no, kind: c.kind, main: !!c.main, to: c.to, from: c.from == null ? null : monthOf(c.from), until: c.until == null ? null : monthOf(c.until), months: c.months.map(m => monthOf(m.start)) }));
+    this.main = this.cards.find(c => c.main).no;
+    this.categories = answer.categories.filter(c => c !== TO_CONFIRM);
+    this.goal = answer.goal; this.skipped = answer.skipped.slice(); this.named = answer.named.map(n => n.slice());
+    this.status = answer.status; this.differs = answer.differs.map(d => ({ ...d, k: monthNamed(d.month) })); this.last = answer.last; this.names = answer.names || {};
+    this.rows = [];
+    answer.cards.forEach(c => c.months.forEach(m => {
+      const k = monthOf(m.start), a = firstDay(k), z = a + daysIn(k) - 1;
+      m.rows.forEach(r => this.rows.push({ card: c.no, k, day: Math.min(z, Math.max(a, typeof r[0] === 'number' ? Math.floor(r[0]) : a)), minute: r[1] || 0, shop: r[2], amt: r[3], charged: r[4] || '', note: r[5] || '', cat: r[6] || TO_CONFIRM }));
+    }));
+    this.cards.forEach(c => { c.unsure = c.to == null; if (c.unsure) c.to = Math.max(firstDay(this.month) - 1, ...this.rows.filter(r => r.card === c.no && r.day <= this.today).map(r => r.day)); });      // its last purchase then has to do
+    changes.forEach(c => this.apply(c));
+    this.index();
+  }
+
+  index() {
+    this.byMonth = new Map(); this.byId = new Map();
+    this.rows.forEach((r, i) => {
+      const m = this.byMonth.get(r.k) || []; if (!m.length) this.byMonth.set(r.k, m); m.push(r); r.i = i;
+      const id = [r.card, r.day, r.minute, r.amt, r.shop].join(' '); let n = 1; while (this.byId.has(id + ' ' + n)) n++;      // the same twice in a minute happens
+      r.id = id + ' ' + n; this.byId.set(r.id, r);
+    });
+    this.cache = new Map();
+  }
+  /** One purchase. Its place in the list changes when new ones arrive, its id does not. */
+  row(id) { return this.byId.get(id); }
+  keep(key, make) { if (!this.cache.has(key)) this.cache.set(key, make()); return this.cache.get(key); }
+
+  /** Puts one change that waits on this phone on top of the figures, exactly as the sheets will once it is written. */
+  apply(c) {
+    if (c.what === 'shop') {
+      const t = c.text.toUpperCase();
+      this.rows.forEach(r => { if (r.cat === TO_CONFIRM && r.shop.toUpperCase().includes(t)) r.cat = c.category; });
+      if (!this.named.some(n => n[0].toUpperCase() === t)) this.named.push([c.text, c.category]);
+    } else if (c.what === 'skip') {
+      if (!this.skipped.some(s => s.toUpperCase() === c.text.toUpperCase())) this.skipped.push(c.text);
+    } else if (c.what === 'limit') {
+      const from = monthOf(c.start); this.limits = this.limits.filter(l => l[0] !== from).concat([[from, c.limit]]).sort((a, b) => a[0] - b[0]);
+    } else if (c.what === 'goal') this.goal = c.category;
+  }
+
+  card(no) { return this.cards.find(c => c.no === no); }
+  in(scope) { return scope === ALL ? this.cards : [this.card(scope)]; }
+
+  /** The rows of one month, newest first when asked. */
+  list(scope, k, cat) { return (this.byMonth.get(k) || []).filter(r => (scope === ALL || r.card === scope) && (!cat || r.cat === cat)); }
+
+  /** The last day the figures reach. Later days are not "nothing spent" but unknown. Among several cards, one whose sheet does not say how far it goes is left out. */
+  reach(scope) { const a = this.in(scope), sure = a.filter(c => !c.unsure); return Math.min(this.today, ...(sure.length ? sure : a).map(c => c.to)); }
+
+  /** How many days of a month are known: all of a finished one, none of a coming one. A purchase already there counts its day as known. */
+  known(scope, k) {
+    return this.keep(`known ${scope} ${k}`, () => {
+      const last = this.reach(scope), here = monthOf(last);
+      const n = k < here ? daysIn(k) : k === here ? dateIn(last) : 0;
+      return k > this.month ? 0 : Math.max(n, ...this.list(scope, k).filter(r => r.day <= this.today).map(r => dateIn(r.day)), 0);
+    });
+  }
+
+  /** What was spent on each known day of a month. */
+  days(scope, k, cat) {
+    return this.keep(`days ${scope} ${k} ${cat || ''}`, () => {
+      const a = new Array(this.known(scope, k)).fill(0);
+      if (a.length) this.list(scope, k, cat).forEach(r => { a[Math.min(dateIn(r.day), a.length) - 1] += r.amt; });      // one with a date still to come counts on the last known day, so the line ends at the total
+      return a.map(round3);
+    });
+  }
+  /** The running total by day. */
+  running(scope, k, cat) { return this.keep(`run ${scope} ${k} ${cat || ''}`, () => { let s = 0; return this.days(scope, k, cat).map(v => (s = round3(s + v))); }); }
+  total(scope, k, cat) { return this.keep(`total ${scope} ${k} ${cat || ''}`, () => sum(this.list(scope, k, cat).map(r => r.amt))); }
+
+  /** A month the card's Summary lists but for which there is no tab, so nothing is known about it. */
+  lost(no, k) { return this.differs.some(d => d.card === no && d.k === k && d.rows == null); }
+
+  /** The first month there are figures for. */
+  first(scope) { return this.keep(`first ${scope}`, () => Math.min(this.month, ...this.in(scope).flatMap(c => c.months))); }
+
+  /** The average month from a up to b, both included: only finished months, and only those that count in the card's own sheet. Null when there is none. */
+  average(scope, a, b) {
+    return this.keep(`average ${scope} ${a} ${b}`, () => {
+      const c = scope === ALL ? null : this.card(scope), from = Math.max(c?.from ?? this.first(scope), a), to = Math.min(b, this.month - 1, c?.until ?? Infinity), all = [];
+      for (let m = from; m <= to; m++) all.push(this.total(scope, m));
+      return all.length ? all.reduce((x, y) => x + y, 0) / all.length : null;
+    });
+  }
+  /** The usual month before month k, as the sheets work it out: the finished ones among the twelve months that end with k. */
+  usual(scope, k = this.month) { return this.average(scope, k - 11, k - 1); }
+
+  /** The limit of a month. Only the main card has one. A month before the first entry takes the first. */
+  limit(k = this.month) { let v = this.limits[0][1]; this.limits.forEach(l => { if (l[0] <= k) v = l[1]; }); return v; }
+  /** A limit that starts later than this month: [month, limit], or null. */
+  coming() { return this.limits.find(l => l[0] > this.month) || null; }
+
+  /** Categories of a month or a whole year, largest first. purchases counts what was bought, not refunds. */
+  byCategory(scope, k, year = false) {
+    return this.keep(`cats ${scope} ${k} ${year}`, () => {
+      const out = new Map(), add = r => { const o = out.get(r.cat) || { cat: r.cat, amt: 0, n: 0 }; o.amt += r.amt; if (r.amt > 0) o.n++; out.set(r.cat, o); };
+      if (year) for (let m = 0; m < 12; m++) this.list(scope, k * 12 + m).forEach(add); else this.list(scope, k).forEach(add);
+      return [...out.values()].map(o => ({ ...o, amt: round3(o.amt) })).filter(o => o.n || Math.abs(o.amt) > 0.0004).sort((a, b) => b.amt - a.amt || (a.cat < b.cat ? -1 : 1));
+    });
+  }
+
+  /** A shop's name without what the bank adds to it, as the bridge worked it out. */
+  nameOf(shop) { return nameless(shop) ? NO_NAME : Object.hasOwn(this.names, shop) ? this.names[shop] : shop; }
+
+  /** Shops of a month, largest first. The same shop under two spellings of the bank is one shop. */
+  byShop(scope, k) {
+    return this.keep(`shops ${scope} ${k}`, () => {
+      const out = new Map();
+      this.list(scope, k).forEach(r => { const name = this.nameOf(r.shop), key = name.toUpperCase(), o = out.get(key) || { name, cat: r.cat, amt: 0, n: 0 }; o.amt += r.amt; if (r.amt > 0) o.n++; out.set(key, o); });
+      return [...out.values()].map(o => ({ ...o, amt: round3(o.amt) })).sort((a, b) => b.amt - a.amt || (a.name < b.name ? -1 : 1));
+    });
+  }
+
+  years(scope) { const a = yearOf(this.first(scope)), z = yearOf(this.month); return Array.from({ length: z - a + 1 }, (_, i) => a + i); }
+}

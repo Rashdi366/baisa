@@ -16,6 +16,12 @@ export const installScreen = () => `<div class="hello">${MARK}
   <div class="btns"><button class="btn" data-act="here">Use it in the browser instead</button></div>
 </div>`;
 
+/** Paired, but no figures on this phone yet. line: how the first fetch is doing. */
+export const waitScreen = line => `<div class="hello">${MARK}
+  <h1>${line.problem ? 'No figures yet' : 'Reading your sheets'}</h1>
+  ${line.problem ? `<div class="note bad" role="alert">${esc(line.problem)}</div><div class="btns" style="margin-top:0">${line.refused ? '<button class="btn" data-act="screen" data-v="check">Connection check</button><button class="btn pri" data-act="newcode">Enter a new code</button>' : '<button class="btn" data-act="screen" data-v="check">Connection check</button><button class="btn pri" data-act="refresh">Try again</button>'}</div>` : '<p role="status">The first time takes a few seconds.</p><div class="spin" aria-hidden="true"></div>'}
+</div>`;
+
 /** state: { text: what is in the box, busy, problem, again: this phone was paired before, so there is a way back } */
 export const pairScreen = ({ text = '', busy = false, problem = '', again = false } = {}) => `<div class="hello">${MARK}
   <h1>${again ? 'Enter a new code' : 'Connect your spreadsheet'}</h1>

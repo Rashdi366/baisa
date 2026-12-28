@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { BridgeError } from '../js/bridge.js';
 import { checkScreen, countOpening, keeping, runChecks } from '../js/check.js';
+import { PANELS } from '../js/panels.js';
 import { screenFits } from '../js/phone.js';
 import { installScreen, pairScreen } from '../js/welcome.js';
 
@@ -29,6 +30,12 @@ test('counts openings, and is only sure that things are kept on a later day', ()
 
 test('all is well', async () => { assert.deepEqual((await run()).map(l => l.state), ['yes', 'yes', 'yes', 'yes', 'yes', 'yes']); });
 
+test('the check also reads the sheets, and says what went wrong the last time', async () => {
+  let l = await run({ read: async () => ({ failed: false, problem: '', at: NOON }) }); assert.equal(state(l, 'Reads your sheets'), 'yes');
+  l = await run({ read: async () => ({ failed: true, problem: 'The file of card 1002 could not be read.', at: NOON }) }); assert.equal(state(l, 'Reads your sheets'), 'no'); assert.match(checkScreen(l, {}), /card 1002 could not be read\. The figures in the app are from 28 Dec 2026, 12:00/);
+  let asked = 0; l = await run({ asker: async () => { throw new BridgeError('offline'); }, read: async () => { asked++; } }); assert.equal(state(l, 'Reads your sheets'), undefined); assert.equal(asked, 0, 'not when the spreadsheet does not even answer');
+});
+
 test('each trouble shows on its own line', async () => {
   const no = kind => async () => { throw new BridgeError(kind); };
   let l = await run({ asker: no('offline') }); assert.equal(state(l, 'Your spreadsheet answers'), 'no'); assert.equal(state(l, 'Paired with your spreadsheet'), 'maybe'); assert.ok(!l.refused);
@@ -40,7 +47,7 @@ test('each trouble shows on its own line', async () => {
 test('the marks are also there for those who listen, and a refused key has a way out', async () => {
   const bad = await run({ asker: async () => { throw new BridgeError('key'); } }), html = checkScreen(bad, {});
   assert.match(html, /Paired with your spreadsheet<span class="vh">: No\.<\/span>/); assert.match(html, /data-act="newcode"/); assert.doesNotMatch(checkScreen(await run(), {}), /newcode/);
-  const q = checkScreen(bad, { asking: true }); assert.match(q, /Forget the code on this phone\?/); assert.match(q, /data-act="keep"/); assert.doesNotMatch(q, /data-act="unpair"/);
+  const q = PANELS.unpair({}); assert.match(q, /Forget the code on this phone\?/); assert.match(q, /data-act="close">Keep it/); assert.match(html, /data-act="sheet" data-v="unpair"/);
 });
 
 test('text from outside stays text', async () => {

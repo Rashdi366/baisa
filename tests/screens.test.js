@@ -1,0 +1,108 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { ALL, Figures } from '../js/figures.js';
+import { PANELS } from '../js/panels.js';
+import { activity, today, trends } from '../js/screens.js';
+import { monthOf } from '../js/time.js';
+import { D, K, sample } from './sample.js';
+
+/** What the app hands to a screen. Charts are drawn later, on a real page, so here they stay undrawn. */
+function on(change = {}, s = {}, sync = {}) {
+  const f = new Figures(sample(change)); f.build = 1;
+  const S = { part: 'spending', scope: ALL, period: 'month', month: f.month, year: Math.floor(f.month / 12), picked: f.month % 12 + 1, chart: 'line', list: 'cats', more: false, cat: null, card: ALL, q: '', shown: 0, buy: null, ...s };
+  return { f, s: S, sync: { at: 1, state: 'idle', today: true, day: '3 Jan', time: '10:00', problem: '', failed: false, refused: false, pair: { since: 0 }, ...sync }, look: 'auto', build: 1, after: [], do() {} };
+}
+const words = html => html.replace(/<span class="vh">[^<]*<\/span>/g, '').replace(/<[^>]+>/g, ' ').replace(/&#39;/g, "'").replace(/&amp;/g, '&').replace(/\s+/g, ' ').replace(/ \./g, '.').trim();
+
+test('Today: what is left of the limit that counts this month', () => {
+  const t = words(today(on())); assert.match(t, /Card 1001 · January/); assert.match(t, /303\.250 left/); assert.match(t, /Limit 320\.000/); assert.match(t, /Spent 16\.750/); assert.match(t, /Days left 28/); assert.match(t, /On plan/);
+});
+test('Today: over the limit it says by how much, and the state has a word', () => {
+  const t = words(today(on({ today: D(2026, 12, 28) }))); assert.match(t, /60\.000 over/); assert.match(t, /Over the limit/); assert.match(t, /Limit 300\.000/); assert.doesNotMatch(t, /-\d|−/);
+});
+test('Trends: the month, the month before and the way back in time', () => {
+  const c = on({}, { month: K(2026, 11) }), t = words(trends(c)); assert.match(t, /OMR 281\.000/); assert.match(t, /spent in November/); assert.match(t, /To confirm 2 purchases 201\.000/); assert.match(t, /Groceries 1 purchase 80\.000/); assert.equal(c.after.length, 1, 'one chart to draw');
+});
+test('Trends: a month without any purchase, a card that ended, the first month of all', () => {
+  assert.match(words(trends(on({}, { scope: '2001', month: K(2026, 12) }))), /Nothing spent in December/);
+  assert.match(trends(on({}, { month: K(2026, 10) })), /data-act="month" data-v="-1" disabled/);
+  assert.match(trends(on()), /data-act="month" data-v="1" disabled/);
+});
+test('Trends, Limit: each month is measured against its own limit', () => {
+  assert.match(words(trends(on({}, { part: 'limit', month: K(2026, 10) }))), /30\.000 above 300 ! Slightly over/);
+  assert.match(words(trends(on({}, { part: 'limit', month: K(2026, 11) }))), /20\.000 left of 300 ✓ Within the limit/);
+  assert.match(words(trends(on({}, { part: 'limit', month: K(2026, 12) }))), /60\.000 above 300 ✕ Over the limit/);
+  assert.match(words(trends(on({}, { part: 'limit' }))), /303\.250 left of 320 ✓ On plan/);
+});
+test('Trends, Year: the months within the limit are counted with the limit they had', () => {
+  assert.match(words(trends(on({}, { part: 'limit', period: 'year', year: 2026 }))), /970\.000 1 of 3 months within the limit/);
+  assert.match(words(trends(on({}, { part: 'limit', period: 'year', year: 2027, picked: 1 }))), /1 of 1 month within the limit/);
+});
+test('Activity: by day, with refunds as such, and the search goes over names and categories', () => {
+  const t = words(activity(on())); assert.match(t, /Today 12\.250/); assert.match(t, /Yesterday 10\.500/); assert.match(t, /Monday 28 Dec 2026/); assert.match(t, /\+ ?20\.000/);
+  assert.match(words(activity(on({}, { q: 'korta' }))), /4 purchases, 238\.000 in all/); assert.match(words(activity(on({}, { q: 'subscr' }))), /1 purchase, 3\.500 in all/); assert.match(words(activity(on({}, { q: 'nothing like it' }))), /No purchase matches/);
+});
+test('a purchase opens with everything the sheet says about it', () => {
+  const c = on(); c.s.buy = c.f.rows.find(r => r.shop === 'SOFTBOX').id; const t = words(PANELS.buy(c)); for (const w of ['Softbox', 'SOFTBOX', 'Sat 2 Jan 2027, 08:20', 'Debit card 2001', 'Subscriptions', 'USD 9.00', 'OMR amount estimated']) assert.ok(t.includes(w), w);
+  c.s.buy = 'gone'; assert.match(words(PANELS.buy(c)), /no longer in the sheets/);
+});
+test('names from the bank are shown as text and never as markup', () => {
+  const bad = '<img src=x onerror=alert(1)>"\'&', c = on({ edit: a => { a.cards[0].months.at(-1).rows[0][2] = bad; a.cards[0].months.at(-1).rows[0][5] = bad; a.cards[0].months.at(-1).rows[0][6] = bad; a.status.problem = bad; a.status.to -= 5; a.cards.forEach(x => { x.to -= 5; }); } });
+  c.s.buy = c.f.rows.find(r => r.shop === bad).id;
+  for (const html of [today(c), trends(c), activity(c), PANELS.buy(c), PANELS.settings(c), trends({ ...c, s: { ...c.s, list: 'shops', more: true } }), trends({ ...c, after: [], s: { ...c.s, cat: bad } })]) { assert.ok(!/<img src=x/i.test(html)); assert.ok(!/="[^"]*<img/i.test(html)); }
+});
+test('what the sheets have not reached is said, and old figures say from when they are', () => {
+  const t = words(today(on({ to: D(2027, 1, 1) }))); assert.match(t, /complete to 1 Jan only\. Later days are left out/);
+  for (const screen of [today, trends, activity]) {
+    const at = sync => words(screen(on({}, {}, sync))), offline = { failed: true, problem: 'No connection.' };
+    assert.doesNotMatch(at({}), /These figures are from/); assert.match(at(offline), /No connection\. These figures are from 10:00\. Try again/); assert.doesNotMatch(screen(on({}, {}, offline)), /note ask bad/, 'red only when they are from another day');
+    assert.match(at({ ...offline, today: false }), /No connection\. These figures are from 3 Jan, 10:00\./); assert.match(screen(on({}, {}, { today: false })), /note ask bad/); assert.match(at({ today: false }), /These figures are from 3 Jan, 10:00\. Try again/);
+    assert.doesNotMatch(at({ today: false, state: 'busy' }), /These figures are from/, 'not while the first try is under way'); assert.match(at({ ...offline, today: false, state: 'busy' }), /These figures are from 3 Jan, 10:00\. Trying/);
+    assert.match(at({ failed: true, refused: true, problem: 'No longer valid.' }), /No longer valid\. These figures are from 10:00\. Enter a new code/); assert.match(words(screen(on({ to: D(2027, 1, 1) }))), /complete to 1 Jan only/);
+  }
+  assert.match(words(today(on({}, {}, { today: false, state: 'busy' }))), /Sunday 3 January · updating/);
+  assert.match(words(today(on({ to: D(2026, 12, 30), edit: a => { a.status.update = D(2026, 12, 30) + 0.5; a.status.problem = 'The mailbox is full.'; } }))), /The email script last ran on 30 Dec\. It says: The mailbox is full\./);
+});
+test('figures of another day are not called today\'s', () => {
+  const t = words(activity(on({}, {}, { today: false }))); assert.doesNotMatch(t, /Today|Yesterday/); assert.match(t, /Sunday 3 Jan 12\.250/); assert.match(words(today(on({}, {}, { today: false }))), /Latest See all \S+ Green Basket 3 Jan · Groceries · 1001/);
+});
+test('Latest names the day, because no heading does', () => {
+  const t = words(today(on())); assert.match(t, /Green Basket Today 08:00 · Groceries · 1001/); assert.match(t, /Softbox Yesterday · Subscriptions · 2001/); assert.match(t, /Quickbite 1 Jan · Food delivery · 1001/);
+});
+test('where a sheet says something else than its purchases, the total says so too', () => {
+  const list = [{ card: '2001', month: 'Jan 2027', rows: 10.5, sheet: 11 }, { card: '1001', month: 'Dec 2026', rows: null, sheet: 360 }, { card: '1001', month: 'Oct 2026', rows: 330, sheet: '#REF!' }, { card: '2001', month: 'Sep 2026', rows: null, sheet: '#REF!' }], wrong = { edit: a => { a.differs = list; } };
+  const t = words(today(on(wrong))); assert.match(t, /Card 2001, Jan 2027: the purchases add up to 10\.500, but the sheet's own total says 11\.000\./); assert.match(t, /Card 1001 has no tab for Dec 2026, although its Summary lists that month with 360\.000\. The app has to leave it out\./); assert.match(t, /2 more months do not match either/); assert.doesNotMatch(t, /REF/);
+  const at = s => words(trends(on(wrong, s))); assert.match(at({}), /sheet's own total says 11\.000/); assert.doesNotMatch(at({ scope: '1001' }), /own total|no tab/); assert.match(at({ month: K(2026, 12) }), /no tab for Dec 2026/); assert.match(at({ month: K(2026, 10), part: 'limit' }), /own total says #REF!/); assert.doesNotMatch(at({ month: K(2026, 11) }), /own total|no tab/);
+  assert.match(at({ period: 'year', year: 2026 }), /no tab for Dec 2026.*Oct 2026.*1 more month does not match either/); assert.doesNotMatch(at({ period: 'year', year: 2027, scope: '1001' }), /own total|no tab/);
+});
+test('a month whose tab is missing is not called good', () => {
+  const c = on({ edit: a => { a.cards[0].months.pop(); a.differs = [{ card: '1001', month: 'Jan 2027', rows: null, sheet: '#REF!' }]; } }); assert.match(words(today(c)), /\? Not known/); assert.doesNotMatch(words(today({ ...c, after: [] })), /On plan/); assert.equal(c.f.lost('2001', c.f.month), false);
+});
+test('a sheet that does not say how far it goes is named', () => {
+  assert.match(words(today(on({ edit: a => { a.cards[1].to = null; } }))), /The sheet of card 2001 does not say up to which day it is complete/); assert.match(words(trends(on({ edit: a => { a.cards.forEach(c => { c.to = null; }); } }))), /The sheets of cards 1001, 2001 do not say up to which day they are complete/);
+});
+test('a purchase without a shop name has words in every place', () => {
+  const bare = { edit: a => { a.cards[0].months.at(-1).rows.push([D(2027, 1, 3), 620, '', 95.5, '', '', 'To confirm']); } }, c = on(bare), id = c.f.rows.find(r => r.shop === '').id;
+  assert.match(words(today(c)), /No shop name Today 10:20 · To confirm · 1001/); assert.match(words(trends(c)), /The largest purchase is 95\.500, without a shop name, on 3 Jan, card 1001\./); assert.match(words(trends(on(bare, { list: 'shops' }))), /No shop name 1 purchase/);
+  c.s.buy = id; assert.match(PANELS.buy(c), /<h2 id="sheetTitle" tabindex="-1">No shop name<\/h2><span class="amt"/); assert.match(words(activity(on(bare, { q: 'no shop' }))), /1 purchase, 95\.500/);
+});
+test('a large refund does not make a category larger than the month', () => {
+  const t = words(trends(on({ edit: a => { a.cards[0].months.at(-1).rows.push([D(2027, 1, 3), 630, 'X', -24, '', '', 'Travel and hotels']); } }, { scope: '1001' }))); assert.match(t, /OMR −7\.250/); assert.match(t, /Groceries is the largest: 12\.250, 73% of the month/);
+});
+test('a year that has finished shows its own average', () => {
+  const more = { edit: a => { a.cards[0].months.unshift({ start: D(2026, 1, 1), rows: [[D(2026, 1, 2), 0, 'X', 230, '', '', 'General']] }); } }; assert.match(words(trends(on(more, { scope: '1001', period: 'year', year: 2026 }))), /OMR 1,200\.000 average month 100\.000/);
+});
+test('on the last day of a month it is still running', () => {
+  const c = change => on({ today: D(2026, 11, 30), edit: a => { a.cards.forEach(x => { x.months = x.months.filter(m => m.start < D(2026, 12, 1)); }); } }, change); assert.match(words(trends(c({ part: 'limit' }))), /Even pace today 300\.000 20\.000 under it/); assert.doesNotMatch(words(trends(c({ part: 'limit' }))), /Finished at/); assert.match(words(today(c())), /Even pace today 300\.000 Days left 0/);
+});
+test('a limit of nothing breaks no figure', () => {
+  const zero = { edit: a => { a.limit.list = [[D(2026, 1, 1), 0]]; } }; for (const c of [on(zero), on(zero, { part: 'limit' }), on(zero, { part: 'limit', period: 'year' }), on({ edit: a => { zero.edit(a); a.cards[0].months = []; } }, { part: 'limit' })]) assert.ok(!/NaN|Infinity|undefined/.test(words(today({ ...c, after: [] })) + today({ ...c, after: [] }) + words(trends(c))));
+});
+test('the panel with the cards and the settings', () => {
+  const t = words(PANELS.scope(on())); assert.match(t, /All two cards ✓/); assert.match(t, /Limit 320 a month 16\.750/); assert.match(t, /No limit 10\.500/); assert.match(words(PANELS.settings(on())), /Version app 1, bridge 1/);
+});
+test('nothing breaks in the first hour of a new year, before any purchase', () => {
+  const bare = { today: D(2027, 1, 1), edit: a => { a.now.minute = 2; a.cards.forEach(c => { c.months = c.months.filter(m => m.start < D(2027, 1, 1)); }); a.cards.forEach(c => { c.to = D(2026, 12, 31); }); } };
+  for (const s of [{}, { part: 'limit' }, { period: 'year', year: 2027, picked: 1 }, { period: 'year', year: 2027, picked: 12, part: 'limit' }, { scope: '2001' }, { cat: 'Groceries' }]) { const c = on(bare, s); assert.ok(!/NaN|undefined|null|Infinity/.test(words(trends(c)) + words(today({ ...c, after: [] })) + words(activity({ ...c, after: [] }))), JSON.stringify(s)); }
+  assert.match(words(today(on(bare))), /320\.000 left/); assert.equal(monthOf(D(2027, 1, 1)), K(2027, 1));
+});
