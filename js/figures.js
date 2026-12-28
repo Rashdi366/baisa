@@ -27,11 +27,11 @@ export class Figures {
     if (!whole(answer)) throw new TypeError('These are not figures this version can show.');
     this.today = answer.now.day; this.minute = answer.now.minute; this.month = monthOf(this.today);
     this.slight = answer.limit.slight;
-    this.limits = answer.limit.list.map(([from, limit]) => [monthOf(from), limit]).sort((a, b) => a[0] - b[0]);
+    this.limits = answer.limit.list.map(([from, limit, on]) => [monthOf(from), limit, typeof on === 'number' ? on : null]).sort((a, b) => a[0] - b[0] || (a[2] || 0) - (b[2] || 0));      // from which month, how much, set on which day
     this.cards = answer.cards.map(c => ({ no: c.no, kind: c.kind, main: !!c.main, to: c.to, from: c.from == null ? null : monthOf(c.from), until: c.until == null ? null : monthOf(c.until), months: c.months.map(m => monthOf(m.start)) }));
     this.main = this.cards.find(c => c.main).no;
     this.categories = answer.categories.filter(c => c !== TO_CONFIRM);
-    this.goal = answer.goal; this.skipped = answer.skipped.slice(); this.named = answer.named.map(n => n.slice());
+    this.goal = this.category(answer.goal); this.skipped = answer.skipped.slice(); this.named = answer.named.map(n => n.slice());
     this.status = answer.status; this.differs = answer.differs.map(d => ({ ...d, k: monthNamed(d.month) })); this.last = answer.last; this.names = answer.names || {};
     this.rows = [];
     answer.cards.forEach(c => c.months.forEach(m => {
@@ -56,6 +56,9 @@ export class Figures {
   row(id) { return this.byId.get(id); }
   keep(key, make) { if (!this.cache.has(key)) this.cache.set(key, make()); return this.cache.get(key); }
 
+  /** A category as the sheets write it, whatever the capitals. Empty when they have no such category. */
+  category(name) { const t = String(name || '').trim().toUpperCase(); return this.categories.find(c => c.toUpperCase() === t) || ''; }
+
   /** Puts one change that waits on this phone on top of the figures, exactly as the sheets will once it is written. */
   apply(c) {
     if (c.what === 'shop') {
@@ -65,8 +68,8 @@ export class Figures {
     } else if (c.what === 'skip') {
       if (!this.skipped.some(s => s.toUpperCase() === c.text.toUpperCase())) this.skipped.push(c.text);
     } else if (c.what === 'limit') {
-      const from = monthOf(c.start); this.limits = this.limits.filter(l => l[0] !== from).concat([[from, c.limit]]).sort((a, b) => a[0] - b[0]);
-    } else if (c.what === 'goal') this.goal = c.category;
+      const from = monthOf(c.start); this.limits = this.limits.filter(l => l[0] !== from).concat([[from, c.limit, this.today]]).sort((a, b) => a[0] - b[0]);
+    } else if (c.what === 'goal') this.goal = this.category(c.category);
   }
 
   card(no) { return this.cards.find(c => c.no === no); }
@@ -77,6 +80,11 @@ export class Figures {
 
   /** The last day the figures reach. Later days are not "nothing spent" but unknown. Among several cards, one whose sheet does not say how far it goes is left out. */
   reach(scope) { const a = this.in(scope), sure = a.filter(c => !c.unsure); return Math.min(this.today, ...(sure.length ? sure : a).map(c => c.to)); }
+
+  /** The last day that is over in the sheets too. The day they have got to is not: the email script sets it to today with its first round of the day, so it is still filling up. */
+  settled(scope) { return this.reach(scope) - 1; }
+  /** Whether a month is complete. Until then it gets no stars and counts in no average, exactly as the sheets themselves leave it out of theirs. */
+  closed(scope, k) { return firstDay(k + 1) <= this.reach(scope) && !this.lost(scope, k); }
 
   /** How many days of a month are known: all of a finished one, none of a coming one. A purchase already there counts its day as known. */
   known(scope, k) {
@@ -109,17 +117,23 @@ export class Figures {
   average(scope, a, b) {
     return this.keep(`average ${scope} ${a} ${b}`, () => {
       const c = scope === ALL ? null : this.card(scope), from = Math.max(c?.from ?? this.first(scope), a), to = Math.min(b, this.month - 1, c?.until ?? Infinity), all = [];
-      for (let m = from; m <= to; m++) if (!this.lost(scope, m)) all.push(this.total(scope, m));
+      for (let m = from; m <= to; m++) if (this.closed(scope, m)) all.push(this.total(scope, m));
       return all.length ? all.reduce((x, y) => x + y, 0) / all.length : null;
     });
   }
   /** The usual month before month k, as the sheets work it out: the finished ones among the twelve months that end with k. */
   usual(scope, k = this.month) { return this.average(scope, k - 11, k - 1); }
 
-  /** The limit of a month. Only the main card has one. A month before the first entry takes the first. */
-  limit(k = this.month) { let v = this.limits[0][1]; this.limits.forEach(l => { if (l[0] <= k) v = l[1]; }); return v; }
+  /**
+   * The limit of a month. Only the main card has one. A month before the first entry takes the first.
+   * With a day: the limit that stood on that day. A limit set in the middle of a month must not judge the days before it again.
+   */
+  limit(k = this.month, day = null) {
+    const all = this.limits.filter(l => l[0] <= k), list = all.length ? all : this.limits.slice(0, 1), then = day == null ? list : list.filter(l => l[2] == null || l[2] <= day);
+    return (then.length ? then[then.length - 1] : list.reduce((a, b) => (b[2] < a[2] ? b : a)))[1];
+  }
   /** A limit that starts later than this month: [month, limit], or null. */
-  coming() { return this.limits.find(l => l[0] > this.month) || null; }
+  coming() { const l = this.limits.find(x => x[0] > this.month); return l ? l.slice(0, 2) : null; }
 
   /** Categories of a month or a whole year, largest first. purchases counts what was bought, not refunds. */
   byCategory(scope, k, year = false) {

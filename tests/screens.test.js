@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ALL, Figures } from '../js/figures.js';
 import { PANELS } from '../js/panels.js';
-import { activity, today, trends } from '../js/screens.js';
+import { activity, notes, today, trends } from '../js/screens.js';
 import { monthOf } from '../js/time.js';
 import { D, K, sample } from './sample.js';
 
@@ -51,17 +51,28 @@ test('names from the bank are shown as text and never as markup', () => {
   c.s.buy = c.f.rows.find(r => r.shop === bad).id;
   for (const html of [today(c), trends(c), activity(c), PANELS.buy(c), PANELS.settings(c), trends({ ...c, s: { ...c.s, list: 'shops', more: true } }), trends({ ...c, after: [], s: { ...c.s, cat: bad } })]) { assert.ok(!/<img src=x/i.test(html)); assert.ok(!/="[^"]*<img/i.test(html)); }
 });
+test('sheets that lag behind: which card, how far, and not before the first hour of the day is over', () => {
+  const at = (change, minute = 600) => words(notes(on({ ...change, edit: a => { a.now.minute = minute; change.edit?.(a); } })));
+  assert.match(at({ edit: a => { a.cards[1].to = D(2026, 12, 28); } }), /The sheet of card 2001 goes up to 28 Dec only, so later purchases are missing here\.$/); assert.match(at({ to: D(2026, 12, 28) }), /The sheets go up to 28 Dec only, so later purchases are missing here\.$/, 'the script itself ran today');
+  assert.match(at({ to: D(2026, 12, 28), edit: a => { a.status.update = D(2026, 12, 31) + 0.5; } }), /go up to 28 Dec only, .* The email script last ran on 31 Dec\.$/); assert.match(at({ to: D(2026, 12, 28), edit: a => { a.status = { update: null, mail: null, to: null, problem: '' }; } }), /go up to 28 Dec only, so later purchases are missing here\.$/);
+  const night = { to: D(2027, 1, 2), edit: a => { a.status.update = D(2027, 1, 2) + 1435 / 1440; } }; assert.equal(at(night, 5).trim(), ''); assert.match(at(night, 60), /go up to 2 Jan, 23:55 only/); assert.match(at({ to: D(2027, 1, 1) }, 5), /go up to 1 Jan only/); assert.equal(at({}).trim(), '');
+});
+test('a month the sheets have not finished never looks finished', () => {
+  const s = { part: 'limit', month: K(2026, 11) }, short = { today: D(2026, 12, 2), to: D(2026, 11, 29), edit: a => { a.cards.forEach(c => { c.months = c.months.filter(m => m.start < D(2026, 12, 1)); }); a.cards[0].months.at(-1).rows.pop(); } }, t = words(trends(on(short, s)));
+  assert.match(t, /\? Not complete/); assert.match(t, /So far 80\.000 220\.000 left/); assert.match(t, /Passed the limit Not so far/); assert.match(t, /As far as the sheets go, the limit was not passed\./); assert.doesNotMatch(t, /Within the limit|Finished at/);
+  const u = words(trends(on(short, { month: K(2026, 11), scope: '1001' }))); assert.match(u, /1\u201329 Nov \u00b7 spent so far/); assert.doesNotMatch(u, /a usual month/); assert.match(words(trends(on({}, s))), /Within the limit/);
+});
 test('what the sheets have not reached is said, and old figures say from when they are', () => {
-  const t = words(today(on({ to: D(2027, 1, 1) }))); assert.match(t, /complete to 1 Jan only\. Later days are left out/);
+  const t = words(today(on({ to: D(2027, 1, 1) }))); assert.match(t, /The sheets go up to 1 Jan only, so later purchases are missing here\./);
   for (const screen of [today, trends, activity]) {
     const at = sync => words(screen(on({}, {}, sync))), offline = { failed: true, problem: 'No connection.' };
     assert.doesNotMatch(at({}), /These figures are from/); assert.match(at(offline), /No connection\. These figures are from 10:00\. Try again/); assert.doesNotMatch(screen(on({}, {}, offline)), /note ask bad/, 'red only when they are from another day');
     assert.match(at({ ...offline, today: false }), /No connection\. These figures are from 3 Jan, 10:00\./); assert.match(screen(on({}, {}, { today: false })), /note ask bad/); assert.match(at({ today: false }), /These figures are from 3 Jan, 10:00\. Try again/);
     assert.doesNotMatch(at({ today: false, state: 'busy' }), /These figures are from/, 'not while the first try is under way'); assert.match(at({ ...offline, today: false, state: 'busy' }), /These figures are from 3 Jan, 10:00\. Trying/);
-    assert.match(at({ failed: true, refused: true, problem: 'No longer valid.' }), /No longer valid\. These figures are from 10:00\. Enter a new code/); assert.match(words(screen(on({ to: D(2027, 1, 1) }))), /complete to 1 Jan only/);
+    assert.match(at({ failed: true, refused: true, problem: 'No longer valid.' }), /No longer valid\. These figures are from 10:00\. Enter a new code/); assert.match(words(screen(on({ to: D(2027, 1, 1) }))), /go up to 1 Jan only/);
   }
   assert.match(words(today(on({}, {}, { today: false, state: 'busy' }))), /Sunday 3 January · updating/);
-  assert.match(words(today(on({ to: D(2026, 12, 30), edit: a => { a.status.update = D(2026, 12, 30) + 0.5; a.status.problem = 'The mailbox is full.'; } }))), /The email script last ran on 30 Dec\. It says: The mailbox is full\./);
+  assert.match(words(today(on({ to: D(2026, 12, 30), edit: a => { a.status.update = D(2026, 12, 30) + 0.5; a.status.problem = 'The mailbox is full.'; } }))), /The sheets go up to 30 Dec, 12:00 only, so later purchases are missing here\. The email script says: The mailbox is full\./);
 });
 test('figures of another day are not called today\'s', () => {
   const t = words(activity(on({}, {}, { today: false }))); assert.doesNotMatch(t, /Today|Yesterday/); assert.match(t, /Sunday 3 Jan 12\.250/); assert.match(words(today(on({}, {}, { today: false }))), /Latest See all \S+ Green Basket 3 Jan · Groceries · 1001/);

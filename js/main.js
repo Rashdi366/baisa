@@ -56,7 +56,7 @@ function figures() {
   if (S.picked == null || (turned && S.picked === was % 12 + 1)) S.picked = F.month % 12 + 1;
   fit();
 }
-function fit() { const no = S.part === 'limit' ? F.main : S.scope; S.month = Math.max(F.first(no), Math.min(F.month, S.month)); S.year = Math.max(yearOf(F.first(no)), Math.min(yearOf(F.month), S.year)); }
+function fit() { const no = S.part === 'limit' || S.tab === 'goals' ? F.main : S.scope; S.month = Math.max(F.first(no), Math.min(F.month, S.month)); S.year = Math.max(yearOf(F.first(no)), Math.min(yearOf(F.month), S.year)); }
 
 const context = () => ({ f: F, s: S, sync: { ...sync.line, pair: sync.pair }, look, build: BUILD, after: [], do: act, badge, goal: starLine, stars: starTile, game });
 

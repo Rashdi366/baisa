@@ -37,7 +37,7 @@ const when = sync => `${sync.today ? '' : sync.day + ', '}${sync.time}`;
 /** How fresh the figures are. If they could not be renewed, the reason stands at the top of the screen. */
 export function freshness(c) {
   const { f, sync } = c, lines = [sync.state === 'busy' ? 'Updating\u2026' : `${sync.failed ? 'As of' : 'Updated'} ${when(sync)}`];
-  lines.push(sync.problem && !sync.failed ? sync.problem : `sheets complete to ${dayName(f.reach(ALL))}`);
+  lines.push(sync.problem && !sync.failed ? sync.problem : `sheets read up to ${dayName(f.reach(ALL))}`);
   return `<button class="fresh" data-act="refresh" aria-label="${esc(lines.join(', '))}. Update now">${icon('sync', 14)}<span>${esc(lines.join(' \u00b7 '))}</span></button>`;
 }
 
@@ -49,10 +49,15 @@ function aged({ sync }) {
   if (!sync.failed && (sync.today || trying)) return '';
   return `<div class="note ask${sync.today ? '' : ' bad'}" role="status"><span>${esc(`${sync.failed ? sync.problem + ' ' : ''}${from}`)}</span><button class="btn" data-act="refresh" ${trying ? 'disabled' : ''}>${trying ? 'Trying\u2026' : 'Try again'}</button></div>`;
 }
-/** What the owner has to know before looking at any figure. It stands at the top of every screen. */
+/** How far the sheets go, as text: the day, and the time of the email script's last round when it stopped on that very day. */
+export function goesTo(f, scope = ALL) { const day = f.reach(scope), last = f.status.update; return dayName(day) + (last != null && Math.floor(last) === day ? ', ' + clock(Math.min(1439, Math.round((last - day) * 1440))) : ''); }
+/** What the owner has to know before looking at any figure. It stands at the top of every screen. In the first hour of a day the script may simply not have run yet. */
 export function notes(c) {
   const { f } = c, { update, problem } = f.status, reach = f.reach(ALL), out = [], unsure = f.cards.filter(x => x.unsure).map(x => x.no), one = unsure.length === 1;
-  if (f.today - reach > 1) out.push(`The sheets are complete to ${dayName(reach)} only. Later days are left out.${update != null && f.today - Math.floor(update) > 1 ? ` The email script last ran on ${dayName(Math.floor(update))}.` : ''}${problem && problem !== 'None' ? ` It says: ${problem}` : ''}`);
+  if (f.today - reach > (f.minute < 60 ? 1 : 0)) {
+    const sure = f.cards.filter(x => !x.unsure), late = sure.filter(x => x.to < f.today).map(x => x.no), ran = update == null ? null : Math.floor(update);
+    out.push(`${late.length && late.length < sure.length ? `The sheet${late.length === 1 ? '' : 's'} of card${late.length === 1 ? '' : 's'} ${late.join(', ')} ${late.length === 1 ? 'goes' : 'go'}` : 'The sheets go'} up to ${goesTo(f)} only, so later purchases are missing here.${ran != null && ran !== reach && ran < f.today ? ` The email script last ran on ${dayName(ran)}.` : ''}${problem && problem !== 'None' ? ` The email script says: ${problem}` : ''}`);
+  }
   if (unsure.length) out.push(`The sheet${one ? '' : 's'} of card${one ? '' : 's'} ${unsure.join(', ')} ${one ? 'does' : 'do'} not say up to which day ${one ? 'it is' : 'they are'} complete, so the last purchase counts as that day.`);
   return aged(c) + out.map(t => note(t)).join('');
 }
@@ -118,10 +123,10 @@ function readout(card, r) {
 const shortDay = day => `${WEEKDAY[weekday(day)].slice(0, 3)} ${dayName(day)}`;
 
 function monthCard(c) {
-  const { f, s } = c, lim = s.part === 'limit', no = lim ? f.main : s.scope, k = s.month, n = daysIn(k), first = firstDay(k), running = k === f.month, limit = f.limit(k);
+  const { f, s } = c, lim = s.part === 'limit', no = lim ? f.main : s.scope, k = s.month, n = daysIn(k), first = firstDay(k), running = k === f.month, limit = f.limit(k), open = !f.closed(no, k);
   const days = f.days(no, k), run = f.running(no, k), total = f.total(no, k), bars = s.chart === 'bars', known = days.length;
   const before = !lim && k > f.first(no) ? f.running(no, k - 1) : null, ahead = lim && running && known && known < n && !bars ? round3(total / known * n) : null;
-  const cap = no !== ALL && f.lost(no, k) ? 'not known' : lim ? (total > limit ? `${fmt(total - limit)} above ${fmtShort(limit)}` : `${fmt(limit - total)} left of ${fmtShort(limit)}`) : running ? (known > 1 ? `1\u2013${known} ${shortMonth(k)} \u00b7 spent so far` : 'spent so far') : `spent in ${monthName(k)}`;
+  const cap = no !== ALL && f.lost(no, k) ? 'not known' : lim ? (total > limit ? `${fmt(total - limit)} above ${fmtShort(limit)}` : `${fmt(limit - total)} left of ${fmtShort(limit)}`) : open ? (known > 1 ? `1\u2013${known} ${shortMonth(k)} \u00b7 spent so far` : 'spent so far') : `spent in ${monthName(k)}`;
   const marks = d => [...new Set(f.list(no, k).filter(r => dateIn(r.day) === d && r.amt > 0).map(r => markOf(r.cat)))].slice(0, 5).join(' ');
   const read = d => {
     const date = shortDay(first + d - 1);
@@ -158,10 +163,10 @@ function limitTiles(c) {
       ['At this rate', known ? '\u2248 ' + fmt(ahead, 0) : '\u2013', `by ${n} ${shortMonth(k)}`]
     ]);
   }
-  const at = run.findIndex(v => v > limit + 1e-9), even = f.usual(no, k);
+  const at = run.findIndex(v => v > limit + 1e-9), even = f.usual(no, k), whole = f.closed(no, k);
   return tiles([
-    ['Finished at', fmt(total), total > limit ? `${fmt(total - limit)} over` : `${fmt(limit - total)} left`],
-    ['Passed the limit', at < 0 ? 'Not passed' : `${at + 1} ${shortMonth(k)}`, at < 0 ? '' : `day ${at + 1} of ${n}`],
+    [whole ? 'Finished at' : 'So far', fmt(total), total > limit ? `${fmt(total - limit)} over` : `${fmt(limit - total)} left`],
+    ['Passed the limit', at < 0 ? (whole ? 'Not passed' : 'Not so far') : `${at + 1} ${shortMonth(k)}`, at < 0 ? '' : `day ${at + 1} of ${n}`],
     c.stars ? c.stars(c, k) : ['Usual month', even == null ? '\u2013' : fmt(even), even == null ? 'the first month' : 'before this one']
   ]);
 }
@@ -187,7 +192,7 @@ function insights(c) {
   const run = f.running(no, k);
   if (lim) {
     const at = run.findIndex(v => v > limit + 1e-9), rest = n - dateIn(f.today);
-    out.push(at >= 0 ? `The limit was passed on ${at + 1} ${shortMonth(k)}, day ${at + 1} of ${n}.` : running ? `The limit has not been passed. ${fmt(limit - total)} is left${rest ? ` for ${plural(rest, 'more day')}` : ''}.` : 'The limit was not passed.');
+    out.push(at >= 0 ? `The limit was passed on ${at + 1} ${shortMonth(k)}, day ${at + 1} of ${n}.` : running ? `The limit has not been passed. ${fmt(limit - total)} is left${rest ? ` for ${plural(rest, 'more day')}` : ''}.` : f.closed(no, k) ? 'The limit was not passed.' : 'As far as the sheets go, the limit was not passed.');
     const window = []; for (let m = Math.max(f.first(no), f.month - 11); m <= f.month; m++) window.push(m);
     const fits = less => window.filter(m => round3(f.total(no, m) - (less ? f.total(no, m, f.goal) / 2 : 0)) <= f.limit(m)).length;
     if (running && f.goal && fits(true) > fits(false)) out.push(`With half the ${f.goal.toLowerCase()}, ${fits(true)} of the last ${plural(window.length, 'month')} would have been within the limit, instead of ${fits(false)}.`);
@@ -195,7 +200,7 @@ function insights(c) {
     const prev = k > f.first(no) ? f.running(no, k - 1) : null, d = prev ? Math.min(run.length, prev.length) : 0;
     if (d) { const diff = round3(run[run.length - 1] - prev[d - 1]); out.push(Math.abs(diff) < 0.0005 ? `The same as ${monthName(k - 1)} by the same day.` : `${fmt(Math.abs(diff))} ${diff > 0 ? 'more' : 'less'} than ${monthName(k - 1)} by the same day.`); }
     const usual = f.usual(no, k);
-    if (usual && !running) out.push(Math.abs(total - usual) <= usual * 0.1 ? `${name} was about the same as a usual month (${fmt(usual)}).` : `${name} was ${fmt(Math.abs(total - usual))} ${total > usual ? 'above' : 'below'} a usual month.`);
+    if (usual && f.closed(no, k)) out.push(Math.abs(total - usual) <= usual * 0.1 ? `${name} was about the same as a usual month (${fmt(usual)}).` : `${name} was ${fmt(Math.abs(total - usual))} ${total > usual ? 'above' : 'below'} a usual month.`);
   }
   return out.length ? `<section class="card" style="padding-bottom:8px"><div class="ch"><h2>What stands out</h2></div><ul class="ins">${out.map(t => `<li>${esc(t)}</li>`).join('')}</ul></section>` : '';
 }
@@ -237,13 +242,13 @@ export function trends(c) {
 
 /** One category in one month, with its purchases. */
 function category(c) {
-  const { f, s } = c, no = s.part === 'limit' ? f.main : s.scope, k = s.month, n = daysIn(k), cat = s.cat, first = firstDay(k), days = f.days(no, k, cat), run = f.running(no, k, cat), total = f.total(no, k, cat), before = k > f.first(no) ? f.running(no, k - 1, cat) : null, running = k === f.month;
+  const { f, s } = c, no = s.part === 'limit' ? f.main : s.scope, k = s.month, n = daysIn(k), cat = s.cat, first = firstDay(k), days = f.days(no, k, cat), run = f.running(no, k, cat), total = f.total(no, k, cat), before = k > f.first(no) ? f.running(no, k - 1, cat) : null;
   const read = d => ({ date: shortDay(first + d - 1), day: `${fmt(days[d - 1])} that day`, big: run[d - 1], cap: 'Spent so far', x: before && before[d - 1] != null ? `${monthName(k - 1)} by then ${fmt(before[d - 1])}` : '' });
   c.after.push(() => { const host = $('#chart'), card = host.closest('.chartcard'); lineChart(host, { n, cur: run, prev: before, from: `1 ${shortMonth(k)}`, to: `${n} ${shortMonth(k)}`, on: d => readout(card, d == null ? null : read(d)) }); });
   const rows = f.list(no, k, cat).sort(byNewest);
   return `<div class="cathead"><button class="iconbtn" data-act="cat" data-v="" aria-label="Back to ${monthName(k)}">${icon('back')}</button><h1 class="t">${esc(cat)}</h1>${tile(cat)}</div>
   <section class="card chartcard">
-    <div class="chead"><div><div class="ro-date">${monthName(k)}</div><div class="cap">${esc(scopeName(f, no))}</div><div class="cap">${plural(rows.filter(r => r.amt > 0).length, 'purchase')}</div></div><div class="tot">${amount(total, { currency: true })}<div class="cap">${running ? 'spent so far' : `spent in ${monthName(k)}`}</div></div></div>
+    <div class="chead"><div><div class="ro-date">${monthName(k)}</div><div class="cap">${esc(scopeName(f, no))}</div><div class="cap">${plural(rows.filter(r => r.amt > 0).length, 'purchase')}</div></div><div class="tot">${amount(total, { currency: true })}<div class="cap">${f.closed(no, k) ? `spent in ${monthName(k)}` : 'spent so far'}</div></div></div>
     ${READOUT}
     <div class="chart" id="chart" tabindex="0" role="img" aria-label="${esc(cat)} in ${monthName(k)}: ${fmt(total)}${before && before.length ? `, ${fmt(before[before.length - 1])} in ${monthName(k - 1)}` : ''}. The arrow keys read it day by day."></div>
     <div class="legend" aria-hidden="true">${swatch('ks', monthName(k))}${before ? swatch('kp', monthName(k - 1)) : ''}</div>

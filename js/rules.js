@@ -1,5 +1,6 @@
 // The rules of the game, all in this one file. Everything is worked out from the purchases in the sheets, so it is the same on any phone.
 // Only the main card has a limit, so only the main card is played for. The one exception is the goal category, which counts on every card.
+// Nothing is won or lost on a day the sheets have not gone past yet, and no month gets stars before it is complete. So what is earned stays earned.
 import { ALL, round3 } from './figures.js';
 import { fmt, fmtShort } from './format.js';
 import { dateIn, dayName, daysIn, firstDay, monthName, monthOf, span, weekday, weekOf, yearOf } from './time.js';
@@ -17,6 +18,7 @@ export function standing(f, k = f.month) {
   if (total > top(f, k) + 1e-9) return { key: 'crit', label: 'Over the limit', sign: '\u2715' };
   if (total > limit + 1e-9) return { key: 'serious', label: 'Slightly over', sign: '!' };
   if (running && total > pace(f, k) + 1e-9) return { key: 'warn', label: 'Ahead of pace', sign: '!' };
+  if (!running && !f.closed(f.main, k)) return { key: 'warn', label: 'Not complete', sign: '?' };
   return { key: 'good', label: running ? 'On plan' : 'Within the limit', sign: '\u2713' };
 }
 /** What an even spread of the limit would have used by a day of the month, by default the last known one. */
@@ -24,12 +26,12 @@ export const pace = (f, k = f.month, day = f.known(f.main, k)) => f.limit(k) * d
 /** The most a month may reach and still be only slightly over. */
 export const top = (f, k) => round3(f.limit(k) * (1 + f.slight));
 
-/** Finished months of the main card, oldest first. One whose tab is missing counts neither for nor against. */
+/** The months before this one, of the main card, oldest first. One whose tab is missing counts neither for nor against. */
 const over = f => { const out = []; for (let k = f.first(f.main); k < f.month; k++) if (!f.lost(f.main, k)) out.push(k); return out; };
 
-/** Stars of a month: 3 within the limit, 2 when slightly over, 1 for a month below the usual one before it. */
+/** Stars of a month: 3 within the limit, 2 when slightly over, 1 for a month below the usual one before it. None before the month is complete. */
 export function stars(f, k) {
-  if (f.lost(f.main, k)) return 0;
+  if (!f.closed(f.main, k)) return 0;
   const total = f.total(f.main, k), usual = f.usual(f.main, k);
   return total <= f.limit(k) + 1e-9 ? 3 : total <= top(f, k) + 1e-9 ? 2 : usual != null && total < usual ? 1 : 0;
 }
@@ -45,52 +47,58 @@ export function reachable(f) {
 
 // ── a day against its share ─────────────────────────────────────────────────
 
-/** What the days are measured against: the limit, and once that is passed the next star that can still be reached. */
-function aim(f, k, before) {
-  const limit = f.limit(k), two = top(f, k), usual = f.usual(f.main, k);
-  if (before < limit) return { value: limit, what: 'the limit' };
-  if (before < two) return { value: two, what: 'the two-star mark' };
+/** What a day is measured against: the limit that stood on that day, and once that is passed the next star that can still be reached. */
+function aim(f, k, before, day) {
+  const limit = f.limit(k, day), two = round3(limit * (1 + f.slight)), usual = f.usual(f.main, k);
+  if (before <= limit) return { value: limit, what: 'the limit' };
+  if (before <= two) return { value: two, what: 'the two-star mark' };
   if (usual != null && usual > two && before < usual) return { value: round3(usual), what: 'your usual month' };
   return null;
 }
 /**
- * One line for every day the figures reach, oldest first: what was spent, the day's share, and whether the day was kept.
- * Today is the last line. It is still running, and "known" is false while the sheets have not reached it. Unknown days in between are left out:
- * they count neither for nor against.
+ * One line for every settled day, oldest first: what was spent, the day's share, how that was worked out (left, over so many days), and whether the day was kept.
+ * Today is the last line. It is still running, and while the sheets have not got to it there is no verdict: kept is null.
+ * All other days the sheets have not gone past are left out: they count neither for nor against.
  */
 export function dayLog(f) {
   if (f.log) return f.log;
-  const out = [], line = (k, date, before, spend, known) => {
-    const a = aim(f, k, before), share = a ? (a.value - before) / (daysIn(k) - date + 1) : 0, day = firstDay(k) + date - 1;
-    out.push({ day, k, spend, share, aim: a, kept: spend <= share + 1e-9, today: day === f.today, known });
+  const no = f.main, out = [], line = (k, date, before, spend) => {
+    const day = firstDay(k) + date - 1, a = f.lost(no, k) ? null : aim(f, k, before, day), over = daysIn(k) - date + 1, left = a ? round3(a.value - before) : 0, share = left / over;
+    out.push({ day, k, spend, left, over, share, aim: a, kept: spend <= share + 1e-9, today: day === f.today });
   };
-  for (let k = f.first(f.main); k <= f.month; k++) {
-    if (f.lost(f.main, k)) continue;
+  for (let k = f.first(no); k <= f.month; k++) {
+    if (f.lost(no, k)) continue;
     let before = 0;
-    f.days(f.main, k).forEach((spend, i) => { line(k, i + 1, before, spend, true); before = round3(before + spend); });
+    f.days(no, k).forEach((spend, i) => { if (firstDay(k) + i <= f.settled(no)) line(k, i + 1, before, spend); before = round3(before + spend); });
   }
-  if (!out.length || out[out.length - 1].day < f.today) { line(f.month, dateIn(f.today), f.total(f.main, f.month), 0, false); if (f.lost(f.main, f.month)) Object.assign(out[out.length - 1], { kept: false, aim: null, share: 0 }); }
+  const date = dateIn(f.today), spend = f.days(no, f.month)[date - 1] || 0;
+  line(f.month, date, round3(f.total(no, f.month) - spend), spend);
+  if (f.reach(no) < f.today || f.lost(no, f.month)) out[out.length - 1].kept = null;
   return (f.log = out);
 }
-/** The same for the goal category: free means nothing was bought in it on any card. */
+/** The same for the goal category: free means nothing was bought in it on any card. A month in which the tab of one card is missing says nothing about it. */
 export function freeLog(f) {
   if (f.freeDays && f.freeGoal === f.goal) return f.freeDays;
-  const out = [], bought = new Set(f.rows.filter(r => r.cat === f.goal && r.amt > 0).map(r => r.day)), last = f.reach(ALL);
-  if (f.goal) for (let day = firstDay(f.first(ALL)); day <= last; day++) out.push({ day, free: !bought.has(day), today: day === f.today });
+  const out = [], bought = new Set(f.rows.filter(r => r.cat === f.goal && r.amt > 0).map(r => r.day));
+  if (f.goal) for (let k = f.first(ALL); k <= f.month; k++) {
+    if (f.lost(ALL, k)) continue;
+    for (let day = firstDay(k); day < firstDay(k + 1) && day <= f.today; day++) if (day <= f.settled(ALL) || (day === f.today && f.reach(ALL) === day)) out.push({ day, free: !bought.has(day), today: day === f.today });
+  }
   f.freeGoal = f.goal; return (f.freeDays = out);
 }
 
-const finished = log => log.filter(x => !x.today);
+const settled = log => log.filter(x => !x.today);
 
-/** The run that is going on, the longest one with its days, and when runs of 3, 7 and 14 were first complete. */
+/** The run up to the last day with a verdict (to), the longest one with its last day, and when runs of 3, 7 and 14 were first complete. Days in between that are not known end a run. */
 export function runs(log, key) {
-  let now = 0, best = 0, end = null; const first = {};
+  let now = 0, best = 0, end = null, to = null; const first = {};
   log.forEach(x => {
-    if (!x[key]) { now = 0; return; }
-    now++; if (now > best) { best = now; end = x.day; }
+    if (x[key] == null) return;
+    now = !x[key] ? 0 : to === x.day - 1 ? now + 1 : 1; to = x.day;
+    if (now > best) { best = now; end = x.day; }
     RUNS.forEach(n => { if (now === n && first[n] == null) first[n] = x.day; });
   });
-  return { now, best, end, first };
+  return { now, best, end, first, to };
 }
 
 // ── weeks, points and levels ────────────────────────────────────────────────
@@ -98,13 +106,15 @@ export function runs(log, key) {
 /** Kept days per week, from Sunday to Saturday. */
 function keptPerWeek(log) { const out = new Map(); log.forEach(x => { if (x.kept) out.set(weekOf(x.day), (out.get(weekOf(x.day)) || 0) + 1); }); return out; }
 
+/** This week and the one before. sure: days that worked out and are over. n: the same with today, if it holds. seen: how many days are over in the sheets too. */
 export function thisWeek(f) {
-  const w = weekOf(f.today), a = f.today - weekday(f.today), log = dayLog(f), free = freeLog(f), n = (list, key, week) => list.filter(x => x[key] && weekOf(x.day) === week).length;
-  return { kept: n(log, 'kept', w), free: n(free, 'free', w), lastKept: n(log, 'kept', w - 1), lastFree: n(free, 'free', w - 1), hadLast: free.length ? free[0].day <= a - 7 : false, label: `Sun ${dayName(a)} \u2013 Sat ${dayName(a + 6)}` };
+  const a = f.today - weekday(f.today), log = dayLog(f), free = freeLog(f);
+  const count = (list, key, from) => { const w = list.filter(x => x.day >= from && x.day < from + 7 && x[key] != null), hit = w.filter(x => x[key]); return { sure: settled(hit).length, n: hit.length, seen: settled(w).length }; };
+  return { kept: count(log, 'kept', a), free: count(free, 'free', a), last: firstDay(f.first(f.main)) > a - 7 ? null : { kept: count(log, 'kept', a - 7), free: count(free, 'free', a - 7) }, label: `Sun ${dayName(a)} \u2013 Sat ${dayName(a + 6)}` };
 }
 
 export function points(f) {
-  const done = finished(dayLog(f)), kept = done.filter(x => x.kept).length, weeks = [...keptPerWeek(done).values()].filter(n => n >= WEEK.kept).length;
+  const done = settled(dayLog(f)), kept = done.filter(x => x.kept).length, weeks = [...keptPerWeek(done).values()].filter(n => n >= WEEK.kept).length;
   const star = over(f).reduce((n, k) => n + stars(f, k), 0);
   return { kept, weeks, stars: star, total: kept * WORTH.day + weeks * WORTH.week + star * WORTH.star };
 }
@@ -122,12 +132,12 @@ const keptIn = (log, k) => log.filter(x => x.k === k && x.kept).length;
 
 /** { mark, title, got, text }: text is when it was earned, or how far it is. waiting: shops of the main card that still have no category. */
 export function badges(f, waiting) {
-  const done = finished(dayLog(f)), kept = runs(done, 'kept'), free = runs(finished(freeLog(f)), 'free'), goal = f.goal ? f.goal.toLowerCase() : 'your goal category';
+  const done = settled(dayLog(f)), kept = runs(done, 'kept'), free = runs(settled(freeLog(f)), 'free'), goal = f.goal.toLowerCase();
   const on = day => onDay(f, day), in_ = k => inMonth(f, k);
   const run = (r, n) => (r.first[n] != null ? on(r.first[n]) : `${Math.min(r.best, n)} of ${n}`);
-  const past = over(f), months = f.lost(f.main, f.month) ? past : [...past, f.month], most = months.reduce((b, k) => { const n = keptIn(done, k); return n > b.n ? { n, k } : b; }, { n: 0, k: null }), fifteen = months.find(k => keptIn(done, k) >= MONTH_DAYS);
-  const within = past.find(k => stars(f, k) === 3), two = past.find(k => past.includes(k - 1) && stars(f, k) === 3 && stars(f, k - 1) === 3), below = past.find(k => f.usual(f.main, k) != null && f.total(f.main, k) < f.usual(f.main, k));
-  const half = months.find(k => (k < f.month || dateIn(f.today) > 15) && f.known(f.main, k) >= 15 && f.running(f.main, k)[14] <= pace(f, k, 15) + 1e-9);
+  const past = over(f), whole = past.filter(k => f.closed(f.main, k)), months = f.lost(f.main, f.month) ? past : [...past, f.month], most = months.reduce((b, k) => { const n = keptIn(done, k); return n > b.n ? { n, k } : b; }, { n: 0, k: null }), fifteen = months.find(k => keptIn(done, k) >= MONTH_DAYS);
+  const within = whole.find(k => stars(f, k) === 3), two = whole.find(k => whole.includes(k - 1) && stars(f, k) === 3 && stars(f, k - 1) === 3), below = whole.find(k => f.usual(f.main, k) != null && f.total(f.main, k) < f.usual(f.main, k));
+  const half = months.find(k => { const day = firstDay(k) + 14; return day <= f.settled(f.main) && f.running(f.main, k)[14] <= f.limit(k, day) * 15 / daysIn(k) + 1e-9; });      // against the limit that stood on the 15th
   const month = k => (k == null ? 'not yet' : in_(k));
   return [
     { mark: '\u{1F525}', title: '3 kept days in a row', got: kept.first[3] != null, text: run(kept, 3) },
@@ -138,15 +148,14 @@ export function badges(f, waiting) {
     { mark: '\u{1F4C9}', title: 'A month below your usual', got: below != null, text: month(below) },
     { mark: '\u{1F947}', title: 'A month within the limit', got: within != null, text: month(within) },
     { mark: '\u270C\uFE0F', title: 'Two months within, in a row', got: two != null, text: month(two) },
-    { mark: '\u{1F331}', title: `3 days without ${goal}`, got: free.first[3] != null, text: run(free, 3) },
-    { mark: '\u{1F333}', title: `7 days without ${goal}`, got: free.first[7] != null, text: run(free, 7) },
-    { mark: '\u{1F9F9}', title: 'Every shop sorted', got: waiting === 0, text: waiting ? `${waiting} to go` : 'done' }
+    ...(goal ? [{ mark: '\u{1F331}', title: `3 days without ${goal}`, got: free.first[3] != null, text: run(free, 3) }, { mark: '\u{1F333}', title: `7 days without ${goal}`, got: free.first[7] != null, text: run(free, 7) }] : []),
+    { mark: '\u{1F9F9}', title: 'Every shop sorted', got: waiting === 0, text: waiting ? `${waiting} to go` : 'for now' }
   ];
 }
 
 export function records(f) {
-  const done = finished(dayLog(f)), kept = runs(done, 'kept'), past = over(f);
-  const low = past.reduce((b, k) => (b == null || f.total(f.main, k) < f.total(f.main, b) ? k : b), null), most = [...past, f.month].reduce((b, k) => { const n = keptIn(done, k); return n > b.n ? { n, k } : b; }, { n: 0, k: null });
+  const done = settled(dayLog(f)), kept = runs(done, 'kept'), past = over(f);
+  const low = past.filter(k => f.closed(f.main, k)).reduce((b, k) => (b == null || f.total(f.main, k) < f.total(f.main, b) ? k : b), null), most = [...past, f.month].reduce((b, k) => { const n = keptIn(done, k); return n > b.n ? { n, k } : b; }, { n: 0, k: null });
   return [
     ['Lowest month', low == null ? '\u2013' : `${inMonth(f, low)}, ${fmt(f.total(f.main, low))}`],
     ['Longest run of kept days', kept.best ? `${kept.best}, ${span(kept.end - kept.best + 1, kept.end)}${yearOf(monthOf(kept.end)) === yearOf(f.month) ? '' : ' ' + yearOf(monthOf(kept.end))}` : '\u2013'],
