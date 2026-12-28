@@ -101,6 +101,10 @@ test('a limit of nothing breaks no figure', () => {
 test('the panel with the cards and the settings', () => {
   const t = words(PANELS.scope(on())); assert.match(t, /All two cards ✓/); assert.match(t, /Limit 320 a month 16\.750/); assert.match(t, /No limit 10\.500/); assert.match(words(PANELS.settings(on())), /Version app 1, bridge 1/);
 });
+test('every panel has one title, and can be pulled away by it', () => {
+  const c = on(); c.s.buy = c.f.rows[0].id;
+  for (const [name, panel] of Object.entries(PANELS)) { const html = panel(c); assert.equal(html.split('id="sheetTitle"').length, 2, name); assert.match(html, /class="(txtop )?pull"/, name); }
+});
 test('nothing breaks in the first hour of a new year, before any purchase', () => {
   const bare = { today: D(2027, 1, 1), edit: a => { a.now.minute = 2; a.cards.forEach(c => { c.months = c.months.filter(m => m.start < D(2027, 1, 1)); }); a.cards.forEach(c => { c.to = D(2026, 12, 31); }); } };
   for (const s of [{}, { part: 'limit' }, { period: 'year', year: 2027, picked: 1 }, { period: 'year', year: 2027, picked: 12, part: 'limit' }, { scope: '2001' }, { cat: 'Groceries' }]) { const c = on(bare, s); assert.ok(!/NaN|undefined|null|Infinity/.test(words(trends(c)) + words(today({ ...c, after: [] })) + words(activity({ ...c, after: [] }))), JSON.stringify(s)); }

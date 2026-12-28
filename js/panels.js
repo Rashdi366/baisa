@@ -5,10 +5,9 @@ import { icon, tile } from './look.js';
 import { rulesPanel as rules } from './play.js';
 import { scopeName } from './screens.js';
 import { clock, dayName, monthName, WEEKDAY, weekday, parts } from './time.js';
-import { esc, moment } from './ui.js';
+import { esc, head, moment } from './ui.js';
 
 const kv = (k, v) => `<div class="kv"><span>${esc(k)}</span><span>${v}</span></div>`;
-const head = title => `<h2 id="sheetTitle" class="pull" tabindex="-1">${esc(title)}</h2>`;
 
 function scope(c) {
   const { f, s } = c, k = f.month;

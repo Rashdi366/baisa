@@ -5,6 +5,9 @@ export const $ = (s, r = document) => r.querySelector(s);
 /** Text from the sheets is text, never markup. */
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+/** The title of a panel. The panel can be pulled away by it. */
+export const head = title => `<h2 id="sheetTitle" class="pull" tabindex="-1">${esc(title)}</h2>`;
+
 let timer;
 /** A short message at the top of the screen. */
 export function toast(text, ms = 3200) {

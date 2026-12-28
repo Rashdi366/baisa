@@ -5,7 +5,7 @@ import { notes } from './screens.js';
 import { waiting } from './shops.js';
 import { dateIn, dayName, MON, monthName, WEEKDAY, weekday, yearOf } from './time.js';
 import { icon, markOf } from './look.js';
-import { esc } from './ui.js';
+import { esc, head } from './ui.js';
 
 const at = v => (Math.max(0, Math.min(1, v)) * 100).toFixed(2) + '%';
 const starRow = (n, extra = '') => `<span class="stars" role="img" aria-label="${n} of 3 stars${extra}">${'\u2605'.repeat(n)}<i>${'\u2605'.repeat(3 - n)}</i></span>`;
@@ -72,7 +72,7 @@ export function goals(c) {
   <section class="card" style="padding-top:8px;padding-bottom:6px">${records(f).map(([a, b]) => `<div class="kv"><span>${a}</span><span>${esc(b)}</span></div>`).join('')}</section>`;
 }
 
-export const rulesPanel = c => `<h2 id="sheetTitle" tabindex="-1">How it works</h2><div class="sub">Everything is worked out from the purchases in your sheets, so it is the same on any phone.</div>
+export const rulesPanel = c => `${head('How it works')}<div class="sub">Everything is worked out from the purchases in your sheets, so it is the same on any phone.</div>
   <dl class="rules">
     <div><dt>Today's share</dt><dd>What is left of the limit, divided by the days left in the month. It is worked out again every morning. Once the limit is passed, it is measured against the next star that can still be reached.</dd></div>
     <div><dt>Kept day <em>${WORTH.day} points</em></dt><dd>A day on which card ${esc(c.f.main)} spent no more than that share. A day without spending always counts.</dd></div>
