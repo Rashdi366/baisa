@@ -162,14 +162,22 @@ a{color:var(--link)}
 .chartcard{position:relative}
 .chead,.readout{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;min-height:94px}
 .chead .tot,.readout .tot{text-align:right;min-width:0}
-.chead.sm{min-height:0}
+.chead.sm{min-height:0;flex-wrap:wrap}                                                                      /* on a narrow phone an amount of four digits goes under what stands beside it. The words below it have no say in that */
+.chead.sm .tot{flex:1 1 auto}
+.chead.sm .tot .cap{width:0;min-width:100%}
 .chead.c2{display:block}
 .chead.c2 .r{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.chead.c2 .r:first-child{flex-wrap:wrap}
+.chead.c2 .r:first-child .tot{margin-left:auto}
 .chead.c2 .r+.r{align-items:flex-start}
 .chead.c2 .r+.r .tot{padding-top:11px}
 .chead.c2 .cap{margin-top:0}
+.chead.dated .r+.r{flex-wrap:wrap;margin-top:4px}                                                          /* its dates stand under the month's name, so what stands beside it needs a line of its own on a narrow phone */
+.chead.dated .r+.r .tot{flex:1 1 calc(130px*var(--k));padding-top:3px}
+.chead.dated .mnav{margin-right:-12px}
 .tot .amt{font-size:calc(32px*var(--kh));line-height:1.1}
 .cap{color:var(--t2);font-size:calc(13px*var(--k));margin-top:3px}
+.nb{white-space:nowrap}
 .readout{position:absolute;left:10px;right:10px;top:10px;visibility:hidden;background:var(--s2);border-radius:18px;padding:8px 10px}
 .chartcard.scrub .chead{visibility:hidden}
 .chartcard.scrub .readout{visibility:visible}

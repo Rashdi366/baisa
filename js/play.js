@@ -1,11 +1,11 @@
 // The parts of the screens that belong to the game: the day's share, the two runs, the week, stars, badges and the rules in words.
 import { amount, fmt, plural } from './format.js';
-import { badges, dayLog, freeLog, level, onDay, points, reachable, records, runs, stars, thisWeek, WEEK, WORTH, startOf } from './rules.js';
+import { badges, dayLog, freeLog, level, onDay, points, reachable, records, runs, stars, thisWeek, unsound, WEEK, WORTH, startOf } from './rules.js';
 import { goesTo, notes } from './screens.js';
 import { waiting } from './shops.js';
-import { dateIn, dayName, MON, monthName, WEEKDAY, weekday, yearOf } from './time.js';
+import { dayName, MON, monthName, nth, parts, WEEKDAY, weekday, yearOf } from './time.js';
 import { icon, markOf } from './look.js';
-import { esc, head } from './ui.js';
+import { dates, esc, head } from './ui.js';
 
 const at = v => (Math.max(0, Math.min(1, v)) * 100).toFixed(2) + '%';
 /** Three stars, n of them earned. Those of a running month are only in reach, so they are drawn as outlines. */
@@ -28,20 +28,20 @@ const bar = (label, { sure, n }, of, day) => `<div class="goal"><div class="gt">
 export const badge = c => { const l = level(points(c.f).total); return `<button class="pill" data-act="tab" data-v="goals" aria-label="Level ${l.n}. Open goals"><span style="color:var(--game-text)" aria-hidden="true">\u2605</span>Level ${l.n}</button>`; };
 export const starLine = c => { const r = reachable(c.f); return `<div class="gl"><span aria-hidden="true">${starRow(r.stars, true)}</span><span>${esc(r.text)}</span></div>`; };
 export const starTile = (c, k) => { const n = stars(c.f, k); return ['Stars', starRow(n), unknown(c.f, k) || ['none', 'below your usual', 'slightly over', 'within the limit'][n]]; };
-/** Why a month before this one has no stars yet, or nothing when it is complete. */
-const unknown = (f, k) => (f.lost(f.main, k) ? 'not known' : !f.closed(f.main, k) ? 'not complete yet' : '');
+/** Why a month has no stars, or not yet. Nothing when it is complete, or still running with all its days known. */
+const unknown = (f, k) => (f.lost(f.main, k) ? 'not known' : f.cut(f.main, k) ? `known from ${dayName(f.begins(f.main))}` : k < f.month && !f.closed(f.main, k) ? 'not complete yet' : '');
 
 /** Figures from another day are about that day, not about today. */
 const words = ({ f, sync }) => (sync.today ? { on: 'today', for: 'for today', of: "Today's", so: 'Today', it: 'today' } : { on: `on ${dayName(f.today)}`, for: `for ${dayName(f.today)}`, of: "That day's", so: 'That day', it: 'that day' });
 
 function todayCard(c) {
-  const { f } = c, w = words(c), t = dayLog(f).at(-1), known = t.kept != null, against = t.aim && t.aim.what !== 'the limit' ? ` It is measured against ${t.aim.what}, ${fmt(t.aim.value)}.` : '', date = dateIn(f.today);
+  const { f } = c, w = words(c), t = dayLog(f).at(-1), known = t.kept != null, against = t.aim && t.aim.what !== 'the limit' ? ` It is measured against ${t.aim.what}, ${fmt(t.aim.value)}.` : '';
   let body;
-  if (f.lost(f.main, f.month)) body = `<h2>Safe to spend ${w.on}</h2><div class="sub" style="margin-top:4px">Not known, because the tab for ${monthName(f.month)} is missing.</div>`;
+  if (!f.sound(f.main, f.month)) body = `<h2>Safe to spend ${w.on}</h2><div class="sub" style="margin-top:4px">Not known, because ${unsound(f, f.month)}.</div>`;
   else if (!t.left) body = `<h2>Nothing left ${w.for}</h2><div class="sub" style="margin-top:4px">${monthName(f.month)} ${t.aim ? `has reached ${t.aim.what}` : 'is past its last star'}, so only a day without spending counts as kept. ${!known ? missing(f) : t.spend > 0 ? `${w.so} so far: ${fmt(t.spend)}.` : `Nothing spent ${w.it} so far.`}</div>`;
   else if (!known) body = `<h2>Safe to spend ${w.on}</h2><div class="v">${amount(t.share)}</div><div class="sub">At most. ${missing(f)}</div>`;
   else body = `<h2>${t.kept ? `Safe to spend ${w.on}` : `${w.of} share was`}</h2><div class="v">${amount(t.share)}</div><div class="sub">${t.kept ? `Spent ${fmt(t.spend)} so far, ${fmt(t.share - t.spend)} to go.${against || ' Stay under it and the day is kept.'}` : `Spent ${fmt(t.spend)} so far, ${fmt(t.spend - t.share)} over it.${against}`}</div>`;
-  return `<section class="card todayc">${ring(t.share > 0 ? t.spend / t.share : t.spend > 0 ? 1 : 0, t.kept === false ? 'var(--serious)' : 'var(--series)', date)}<div>${body}</div></section>`;
+  return `<section class="card todayc">${ring(t.share > 0 ? t.spend / t.share : t.spend > 0 ? 1 : 0, t.kept === false ? 'var(--serious)' : 'var(--series)', parts(f.today).d)}<div>${body}</div></section>`;
 }
 const missing = f => `Purchases after ${goesTo(f, f.main)} are not in the sheets yet.`;
 
@@ -67,11 +67,11 @@ function weekCard(c, long) {
 export const game = c => todayCard(c) + runCards(c, true) + weekCard(c, true);
 
 export function goals(c) {
-  const { f, s } = c, p = points(f), l = level(p.total), all = badges(f, waiting(f).filter(x => x.main).length), got = all.filter(b => b.got).length, years = f.years(f.main), y = Math.max(years[0], Math.min(years.at(-1), s.year)), first = f.first(f.main);
+  const { f, s } = c, p = points(f), l = level(p.total), all = badges(f, waiting(f).filter(x => x.main).length), got = all.filter(b => b.got).length, years = f.years(f.main), y = Math.max(years[0], Math.min(years.at(-1), s.year)), first = f.first(f.main); let odd = false;
   const map = MON.map((name, i) => {
     const k = y * 12 + i;
     if (k > f.month || k < first) return `<div class="node fut" aria-hidden="true"><b>${name}</b>${starRow(0)}</div>`;
-    const now = k === f.month, n = now ? reachable(f).stars : stars(f, k), why = now ? (f.lost(f.main, k) ? 'not known' : '') : unknown(f, k);
+    const now = k === f.month, n = now ? reachable(f).stars : stars(f, k), why = unknown(f, k); if (why) odd = true;
     return `<button class="node s${now ? 0 : n}${now ? ' now' : ''}" data-act="against" data-v="${k}" aria-label="${monthName(k)} ${y}: ${why || `${n} of 3 stars${now ? ' in reach' : ''}`}. Open it"><b>${name}${why ? '?' : ''}</b>${starRow(n, now)}</button>`;
   }).join('');
   const turn = years.length > 1 ? `<div class="mnav" style="margin:-8px -12px -8px 0"><button data-act="year" data-v="-1" ${y <= years[0] ? 'disabled' : ''} aria-label="Earlier year">${icon('back', 20)}</button><span>${y}</span><button data-act="year" data-v="1" ${y >= years.at(-1) ? 'disabled' : ''} aria-label="Later year">${icon('fwd', 20)}</button></div>` : `<span class="sub">card ${esc(f.main)}</span>`;
@@ -79,7 +79,7 @@ export function goals(c) {
   ${notes(c)}
   <section class="card lvl">${ring((p.total - l.from) / (l.next - l.from), 'var(--game)', l.n, 76)}<div><div class="n">Level ${l.n}</div><div class="sub">${fmt(p.total, 0)} points \u00b7 ${fmt(l.next - p.total, 0)} to level ${l.n + 1}</div><div class="sub" style="margin-top:4px">${plural(p.kept, 'kept day')} \u00b7 ${plural(p.weeks, 'good week')} \u00b7 ${plural(p.stars, 'star')}</div></div></section>
   ${runCards(c, false)}${weekCard(c, false)}
-  <section class="card"><div class="ch"><h2>${years.length > 1 ? 'Month by month' : y + ', month by month'}</h2>${turn}</div><div class="map">${map}</div><div class="sub" style="margin-top:12px">3 stars within the limit, 2 when slightly over, 1 for a month below your usual one.${y === yearOf(f.month) ? ` Those of ${monthName(f.month)} are only in reach.` : ''}</div></section>
+  <section class="card"><div class="ch"><h2>${years.length > 1 ? 'Month by month' : y + ', month by month'}</h2>${turn}</div><div class="map">${map}</div><div class="sub" style="margin-top:12px">3 stars within the limit, 2 when slightly over, 1 for a month below your usual one.${y === yearOf(f.month) && f.sound(f.main, f.month) ? ` Those of ${monthName(f.month)}${f.months.plain ? '' : ` (${dates(f, f.month)})`} are only in reach.` : ''}${odd ? ' A question mark stands for a month that the sheets do not have in full.' : ''}</div></section>
   <section class="card"><div class="ch"><h2>Badges</h2><span class="sub">${got} of ${all.length}</span></div><ul class="bgs">${all.map(b => `<li class="bg${b.got ? '' : ' off'}"><b aria-hidden="true">${b.mark}</b><span>${esc(b.title)}</span><small>${b.got ? '<span class="vh">earned: </span>' : b.text === 'not yet' ? '' : '<span class="vh">not yet: </span>'}${esc(b.text)}</small></li>`).join('')}</ul></section>
   <section class="card" style="padding-top:8px;padding-bottom:6px">${records(f).map(([a, b]) => `<div class="kv"><span>${a}</span><span>${esc(b)}</span></div>`).join('')}</section>`;
 }
@@ -90,7 +90,8 @@ function example({ f, sync }) {
   return !t.left || t.kept == null || !sync.today ? rule + ' ' : `${rule} Today: ${fmt(t.left)}${t.aim.what === 'the limit' ? '' : ` up to ${t.aim.what}`}, divided by ${t.over}, is ${fmt(t.share)}. `;
 }
 export const rulesPanel = c => `${head('How it works')}<div class="sub">Everything is worked out from the purchases in your sheets, so it is the same on any phone.</div>
-  <dl class="rules">
+  <dl class="rules">${c.f.months.plain ? '' : `
+    <div><dt>Month</dt><dd>It runs from ${nth(c.f.months.starts)} to ${nth(c.f.months.starts - 1)}, and has the name of the month ${c.f.months.ahead ? 'it ends in' : 'it begins in'}: ${monthName(c.f.month)} is ${dates(c.f, c.f.month)}. Which day it starts on stands in the file of card ${esc(c.f.main)}, on the tab Trends.</dd></div>`}
     <div><dt>Today's share</dt><dd>${example(c)}It is worked out again every morning. Once the limit is passed, what is left up to the next star counts instead. A new limit counts from the day it is set, so it never changes the days before.</dd></div>
     <div><dt>Kept day <em>${WORTH.day} points</em></dt><dd>A day on which card ${esc(c.f.main)} spent no more than that share. A day without spending always counts.</dd></div>
     <div><dt>Good week <em>${WORTH.week} points</em></dt><dd>${WEEK.kept} or more kept days between Sunday and Saturday.</dd></div>

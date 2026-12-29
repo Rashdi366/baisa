@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Figures } from '../js/figures.js';
 import { asked, asTyped, choices, first, heard, limitChange, nameIt, outcomes, press, reachText, SET_PANELS, stillHere, toSort, typed, unsaved, unused } from '../js/set.js';
-import { firstDay } from '../js/time.js';
+import { calendarStart } from '../js/time.js';
 import { D, sample } from './sample.js';
 
 const box = { waiting: [], told: [], sending: false, error: '', kept: true };
@@ -17,27 +17,27 @@ test('the keypad writes an amount as one would', () => {
 });
 test('the change for a limit starts on the first of a month, and none is sent when nothing changes', () => {
   const c = C(), m = c.f.month, now = c.f.limit(); assert.equal(limitChange(c.f, { typed: String(now), from: 'next' }), null); assert.equal(limitChange(c.f, { typed: String(now), from: 'now' }), null);
-  assert.deepEqual(limitChange(c.f, { typed: '250', from: 'next' }), { what: 'limit', start: firstDay(m + 1), limit: 250 }); assert.deepEqual(limitChange(c.f, { typed: '250.5', from: 'now' }), { what: 'limit', start: firstDay(m), limit: 250.5 });
-  const d = C({}, { changes: [{ what: 'limit', start: firstDay(m + 1), limit: 250 }] }); assert.deepEqual(d.f.coming(), [m + 1, 250]); assert.equal(limitChange(d.f, { typed: '250', from: 'next' }), null); assert.equal(limitChange(d.f, { typed: String(now), from: 'next' }).limit, now, 'back to the old one'); assert.equal(limitChange(d.f, { typed: String(now), from: 'now' }).start, firstDay(m), 'this takes back the one to come');
-  assert.equal(C({}, { changes: [{ what: 'limit', start: firstDay(m + 1), limit: 250 }, { what: 'limit', start: firstDay(m + 1), limit: now }] }).f.coming(), null); assert.equal(C({}, { changes: [{ what: 'limit', start: firstDay(m + 1), limit: 250 }, { what: 'limit', start: firstDay(m), limit: 320 }] }).f.coming(), null);
+  assert.deepEqual(limitChange(c.f, { typed: '250', from: 'next' }), { what: 'limit', start: calendarStart(m + 1), limit: 250, starts: 1 }); assert.deepEqual(limitChange(c.f, { typed: '250.5', from: 'now' }), { what: 'limit', start: calendarStart(m), limit: 250.5, starts: 1 });
+  const d = C({}, { changes: [{ what: 'limit', start: calendarStart(m + 1), limit: 250 }] }); assert.deepEqual(d.f.coming(), [m + 1, 250]); assert.equal(limitChange(d.f, { typed: '250', from: 'next' }), null); assert.equal(limitChange(d.f, { typed: String(now), from: 'next' }).limit, now, 'back to the old one'); assert.equal(limitChange(d.f, { typed: String(now), from: 'now' }).start, calendarStart(m), 'this takes back the one to come');
+  assert.equal(C({}, { changes: [{ what: 'limit', start: calendarStart(m + 1), limit: 250 }, { what: 'limit', start: calendarStart(m + 1), limit: now }] }).f.coming(), null); assert.equal(C({}, { changes: [{ what: 'limit', start: calendarStart(m + 1), limit: 250 }, { what: 'limit', start: calendarStart(m), limit: 320 }] }).f.coming(), null);
 });
 test('just after midnight on the 1st the panel speaks of the month that has begun, although the figures are still those of the last one', () => {
-  const c = C({ typed: '100', from: 'now' }), m = c.f.month; assert.deepEqual(limitChange(c.f, c.s, m + 1), { what: 'limit', start: firstDay(m + 1), limit: 100 }); assert.deepEqual(limitChange(c.f, { typed: '100', from: 'next' }, m + 1), { what: 'limit', start: firstDay(m + 2), limit: 100 });
+  const c = C({ typed: '100', from: 'now' }), m = c.f.month; assert.deepEqual(limitChange(c.f, c.s, m + 1), { what: 'limit', start: calendarStart(m + 1), limit: 100, starts: 1 }); assert.deepEqual(limitChange(c.f, { typed: '100', from: 'next' }, m + 1), { what: 'limit', start: calendarStart(m + 2), limit: 100, starts: 1 });
   assert.match(plain(SET_PANELS.limit(c)), /From 1 February January too/); assert.match(plain(SET_PANELS.limit({ ...c, month: m + 1 })), /From 1 March February too/);
-  const d = C({}, { changes: [{ what: 'limit', start: firstDay(m + 1), limit: 250 }] }); assert.equal(limitChange(d.f, { typed: '250', from: 'now' }, m + 1), null, 'the one that was to come has begun'); assert.equal(d.f.coming(m + 1), null);
+  const d = C({}, { changes: [{ what: 'limit', start: calendarStart(m + 1), limit: 250 }] }); assert.equal(limitChange(d.f, { typed: '250', from: 'now' }, m + 1), null, 'the one that was to come has begun'); assert.equal(d.f.coming(m + 1), null);
 });
 test('a choice that seems to change nothing goes all the same when the sheets may say something else by now', () => {
   const c = C(), now = String(c.f.limit()); for (const from of ['next', 'now']) { assert.equal(limitChange(c.f, { typed: now, from }), null); assert.equal(limitChange(c.f, { typed: now, from }, c.f.month, false).limit, +now); }
 });
 test('a limit that was to come and that the sheet has not used is told once, whatever else was set in the meantime', () => {
   const at = (list, { month = 12, missed = null } = {}) => new Figures(sample({ edit: a => { a.now.day = month === 12 ? D(2026, 12, 20) : D(2027, 1, 2); a.limit.list = list; a.limit.missed = missed; } })), FIRST = [D(2026, 1, 1), 300], PLAN = [D(2027, 1, 1), 250], TYPED = [D(2027, 1, 1), 330], was = at([FIRST, PLAN]), is = at([FIRST, TYPED], { month: 1, missed: PLAN });
-  assert.deepEqual(unused(was, is), { q: { what: 'limit', start: D(2027, 1, 1), limit: 250 }, how: 'Not used', done: true, text: 'Another limit, 330.000, was typed into your sheet in the meantime, and that one counts.' });
+  assert.deepEqual(unused(was, is), { q: { what: 'limit', start: D(2027, 1, 1), limit: 250, starts: 1 }, how: 'Not used', done: true, text: 'Another limit, 330.000, was typed into your sheet in the meantime, and that one counts.' });
   assert.equal(unused(is, is), null, 'told before'); assert.equal(unused(at([FIRST]), is), null, 'this phone never knew of it'); assert.equal(unused(at([FIRST, [D(2027, 1, 1), 260]]), is), null, 'nor of this one'); assert.equal(unused(was, at([FIRST, TYPED], { month: 1 })), null, 'the bridge says nothing of it: changed in the app'); assert.equal(unused(was, at([FIRST, PLAN])), null, 'still to come');
   const old = sample({ edit: a => { a.limit.list = [FIRST, TYPED]; delete a.limit.missed; } }); assert.equal(unused(was, new Figures(old)), null, 'figures of an older kind');
   assert.equal(outcomes([unused(was, is)])[0], 'Not used: Limit 250.000 from 1 Jan. Another limit, 330.000, was typed into your sheet in the meantime, and that one counts.');
 });
 test('the panel says what the limit would have meant', () => {
-  const c = C({ typed: '300' }), t = plain(SET_PANELS.limit(c)); assert.match(t, /At 300, \d+ of your last \d+ months? would have been within/); assert.doesNotMatch(t, /NaN|undefined/); assert.match(SET_PANELS.limit(C({ typed: '' })), /data-act="setlimit" disabled/); assert.match(SET_PANELS.limit(C({ typed: '' })), /class="vh">0\.000/);
+  const c = C({ typed: '300' }), t = plain(SET_PANELS.limit(c)); assert.match(t, /At 300, \d+ of your last \d+ months? would have been within/); assert.doesNotMatch(t, /NaN|undefined/); assert.match(SET_PANELS.limit(C({ typed: '' })), /data-act="setlimit" data-v="\d+" disabled/); assert.ok(SET_PANELS.limit(c).includes(`data-act="setlimit" data-v="${c.f.month}"`), 'the button knows the month that the panel names, so it means that one after midnight too'); assert.match(SET_PANELS.limit(C({ typed: '' })), /class="vh">0\.000/);
 });
 test('the panel counts complete months only, and none that is not known', () => {
   const at = (edit, typed = '300') => plain(SET_PANELS.limit(C({ typed }, { edit }))); assert.match(at(), /At 300, 1 of your last 3 months would have been within the limit and 1 slightly over\./);

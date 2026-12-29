@@ -14,7 +14,7 @@ import { asked, asTyped, capital, first, limitChange, notYet, outcomes, press, r
 import { asRule, reached, ruleFor, ruleText } from './shops.js';
 import { store } from './store.js';
 import { Sync } from './sync.js';
-import { monthOf, yearOf } from './time.js';
+import { yearOf } from './time.js';
 import { $, around, over, toast, underway } from './ui.js';
 import { installScreen, pairScreen, waitScreen } from './welcome.js';
 import { showPresses } from './press.js';
@@ -72,8 +72,8 @@ const NOTHING = 'Nothing is waiting any more.';
 const missed = () => toast(`${capital(notYet(outbox.waiting))}. ${outbox.error ? first(explain(outbox.error)) : ''}`, 5000);
 /** Whether the sheets still say what is on the screen. While something is being taken back, or after some time, they may say something else. Then a choice goes to them also when it looks as if nothing had changed. */
 const known = () => !sync.old && !outbox.open.some(q => BACK.includes(q.what));
-/** The month that runs: just after midnight on the 1st the figures on the screen are still those of the last one. */
-const running = () => Math.max(F.month, monthOf(sync.day));
+/** The month that runs: just after midnight on its first day the figures on the screen are still those of the last one. */
+const running = () => Math.max(F.month, F.months.of(sync.day));
 /** The queue is open and still asks. Then the figures can wait, and what is named counts on the phone already. */
 const sorting = () => !!S.ask && (S.sheet === 'sort' || (S.sheet === 'name' && S.via === 'sort'));
 async function put(q) {
@@ -285,8 +285,8 @@ const ACTS = {
   key: v => { S.typed = press(S.untouched && v !== 'del' ? '' : S.typed, v); S.untouched = false; resheet(); },
   amount: v => { S.typed = v; S.untouched = true; resheet(); },
   from: v => { S.from = v; resheet(); },
-  setlimit: () => {
-    const q = limitChange(F, S, running(), known()), stays = `The limit stays at ${fmt(typed(S))}.`; closeSheet();
+  setlimit: v => {                                                              // v: the month that ran when the panel was drawn. What it said is what counts, also when midnight has come since. Only a month that is over by then keeps its limit, and the one that runs now takes the new one, here as in the sheets
+    const q = limitChange(F, S, S.from === 'now' ? running() : +v, known()), stays = `The limit stays at ${fmt(typed(S))}.`; closeSheet();
     if (q) put(q); else if (outbox.unsent && outbox.open.some(x => x.what === 'limit')) ACTS.send(); else toast(stays);      // the same once more, because it is not in the sheets yet
   },
   // a category for a shop

@@ -1,5 +1,5 @@
 // A small made-up answer of the bridge. Every total in the tests can be checked by hand.
-import { dayOf, firstDay, monthOf } from '../js/time.js';
+import { dayOf } from '../js/time.js';
 
 export const D = dayOf;
 /** months: { '2026-12': [[day of the month, minute, shop, amount, category, charged, note], …] } */
@@ -30,7 +30,9 @@ export function sample(change = {}) {
     goal: 'Food delivery', skipped: [], named: [], last: null,
     status: { update: today + 0.4, mail: today, to, problem: 'None' }, differs: []
   };
+  if (change.starts !== undefined) a.starts = change.starts;                                                  // the day on which a month starts. A bridge from before that says nothing about it
   if (change.edit) change.edit(a);
   return a;
 }
-export const K = (y, m) => monthOf(firstDay(y * 12 + m - 1));
+/** The month with the name of this one. */
+export const K = (y, m) => y * 12 + m - 1;

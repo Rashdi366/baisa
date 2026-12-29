@@ -1,9 +1,9 @@
 // What the owner sets on this phone waits here until the bridge has said that it is in the sheets. It survives closing the app.
-// A change is one of: { what: 'limit', start, limit }, { what: 'shop', text, category }, { what: 'skip', text }, { what: 'goal', category }, { what: 'look', look },
+// A change is one of: { what: 'limit', start, limit, starts }, { what: 'shop', text, category }, { what: 'skip', text }, { what: 'goal', category }, { what: 'look', look },
 // { what: 'undo', of, name }: the last change in the sheets, by its id and its name, is taken back, and { what: 'drop', of, name }: one that did not get through is given up, and what was written of it goes again.
 import { BridgeError } from './bridge.js';
 import { fmt, nice } from './format.js';
-import { dayAt, dayName } from './time.js';
+import { calendarMonth, dayAt, dayName, Months } from './time.js';
 
 /** These concern the changes that were just sent and not the connection, so the ones behind them can still go, as long as the order does not matter. */
 const ONLY_THIS = ['failed', 'request'];
@@ -31,7 +31,7 @@ const whole = q => ({ limit: () => Number.isFinite(q.start) && q.limit > 0, shop
 
 /** A change in words. */
 export const say = q => ({
-  limit: () => `Limit ${fmt(q.limit)} from ${dayName(q.start)}`, shop: () => `${nice(q.text)} is ${q.category}`, skip: () => `${nice(q.text)} stays as it is`, goal: () => `Goal category ${q.category}`, look: () => `Look ${q.look}`, undo: () => `\u201c${q.name}\u201d is undone`, drop: () => `\u201c${q.name}\u201d is given up`
+  limit: () => `Limit ${fmt(q.limit)} from ${dayName(new Months(q.starts).first(calendarMonth(q.start)))}`, shop: () => `${nice(q.text)} is ${q.category}`, skip: () => `${nice(q.text)} stays as it is`, goal: () => `Goal category ${q.category}`, look: () => `Look ${q.look}`, undo: () => `\u201c${q.name}\u201d is undone`, drop: () => `\u201c${q.name}\u201d is given up`
 }[q.what]());
 /** Changes of one kind that went together. */
 export const sayAll = list => (list.length === 1 ? say(list[0]) : list[0].what === 'shop' ? `${list.length} shops have their category` : `${list.length} shops stay as they are`);

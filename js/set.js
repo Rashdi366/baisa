@@ -4,8 +4,8 @@ import { fmt, fmtShort, nice, niceHtml, plural } from './format.js';
 import { icon, tile } from './look.js';
 import { BACK, say } from './outbox.js';
 import { isAt, namelessRows, reached, ruleFor, shopKey, under, unfit, unsorted, waiting } from './shops.js';
-import { dayName, firstDay, monthName } from './time.js';
-import { esc, head } from './ui.js';
+import { calendarStart, dayName, dayWords, monthName } from './time.js';
+import { dates, esc, head } from './ui.js';
 
 const grid = (f, act, picked) => `<div class="cgrid">${f.categories.map(k => `<button class="${k === picked ? 'on' : ''}" aria-pressed="${k === picked}" data-act="${act}" data-v="${esc(k)}">${tile(k)}<span>${esc(k)}</span></button>`).join('')}</div>${apart(f.partly)}`;
 /** A name goes into every card file, so a category that some of them do not have cannot be offered. */
@@ -27,10 +27,12 @@ export function press(text, key) {
 }
 /** What the keypad shows when it opens: the limit as it stands, or the one that is to come. */
 export const asTyped = v => fmtShort(v).replace(/,/g, '');
+/** A limit from month k on, as a change. The sheets write a month down as the 1st of the one it is named after. starts: the day on which the owner's months start, so that the change can say from which day it counts. */
+const limitFrom = (f, k, limit) => ({ what: 'limit', start: calendarStart(k), limit, starts: f.months.starts });
 /** The change to send for what is on the keypad, or null when everything stays as it is. k: the month that runs. sure: whether the sheets still say what the figures say. If not, it goes in any case. */
 export function limitChange(f, s, k = f.month, sure = true) {
-  const value = typed(s), next = f.coming(k), start = firstDay(s.from === 'now' ? k : k + 1), now = s.from === 'now' ? f.limit(k) : f.limit(k + 1);
-  return sure && value === now && (s.from !== 'now' || !next) ? null : { what: 'limit', start, limit: value };
+  const value = typed(s), next = f.coming(k), from = s.from === 'now' ? k : k + 1;
+  return sure && value === f.limit(from) && (s.from !== 'now' || !next) ? null : limitFrom(f, from, value);
 }
 /**
  * A limit from the app that was to come and that the sheet has not used, because another one was typed into it before the month began. Then: what to tell the owner, otherwise null.
@@ -38,20 +40,20 @@ export function limitChange(f, s, k = f.month, sure = true) {
  */
 export function unused(was, is) {
   const next = was.coming(), no = is.missed; if (!next || !no || next[0] !== no[0] || next[1] !== no[1]) return null;
-  return { q: { what: 'limit', start: firstDay(no[0]), limit: no[1] }, how: 'Not used', done: true, text: `Another limit, ${fmt(is.limit(no[0]))}, was typed into your sheet in the meantime, and that one counts.` };
+  return { q: limitFrom(is, no[0], no[1]), how: 'Not used', done: true, text: `Another limit, ${fmt(is.limit(no[0]))}, was typed into your sheet in the meantime, and that one counts.` };
 }
 function limit(c) {
   const { f, s } = c, k = c.month ?? f.month, value = typed(s), next = k + 1, p = s.typed.split('.'), totals = Array.from({ length: 11 }, (_, i) => f.month - 1 - i).filter(k => k >= f.first(f.main) && f.closed(f.main, k)).map(k => f.total(f.main, k));
   const within = totals.filter(v => v <= value).length, slightly = totals.filter(v => v > value && v <= round3(value * (1 + f.slight))).length, usual = f.usual(f.main), now = f.limit(k);
   const shown = p.length > 1 ? `${esc(p[0] || '0')}<span class="f">.${esc(p[1])}<span class="g">${'000'.slice(p[1].length)}</span></span>` : `${esc(p[0] || '0')}<span class="f g">.000</span>`;
   const round = [...new Set([-50, -20, 0, 20, 50].map(d => Math.max(10, Math.round(now / 10) * 10 + d)))];
-  return `${head('Monthly limit')}<div class="sub">For card ${esc(f.main)}.${f.several ? (f.cards.length === 2 ? ' The other card has no limit.' : ' The other cards have no limit.') : ''}</div>
+  return `${head('Monthly limit')}<div class="sub">For card ${esc(f.main)}.${f.several ? (f.cards.length === 2 ? ' The other card has no limit.' : ' The other cards have no limit.') : ''}${f.months.plain ? '' : ` ${monthName(k)} is ${dates(f, k)}.`}</div>
     <div class="limval" role="status"><span class="vh">${fmt(value)}</span><span aria-hidden="true"><small>OMR</small>${shown}</span></div>
     <div class="chips mid" role="group" aria-label="Round amounts">${round.map(v => `<button class="chip${value === v ? ' on' : ''}" aria-pressed="${value === v}" data-act="amount" data-v="${v}">${v}</button>`).join('')}</div>
     <div class="note">${value > 0 && totals.length ? `At ${fmtShort(value)}, ${within} of your last ${plural(totals.length, 'month')} would have been within the limit and ${slightly} slightly over. ` : ''}${usual ? `A usual month comes to ${fmt(usual)}.` : ''}</div>
-    <div class="seg" role="group" aria-label="When it starts"><button class="${s.from === 'next' ? 'on' : ''}" aria-pressed="${s.from === 'next'}" data-act="from" data-v="next">From 1 ${monthName(next)}</button><button class="${s.from === 'now' ? 'on' : ''}" aria-pressed="${s.from === 'now'}" data-act="from" data-v="now">${monthName(k)} too</button></div>
+    <div class="seg" role="group" aria-label="When it starts"><button class="${s.from === 'next' ? 'on' : ''}" aria-pressed="${s.from === 'next'}" data-act="from" data-v="next">From ${dayWords(f.months.first(next))}</button><button class="${s.from === 'now' ? 'on' : ''}" aria-pressed="${s.from === 'now'}" data-act="from" data-v="now">${monthName(k)} too</button></div>
     <div class="keys">${['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0'].map(k => `<button data-act="key" data-v="${k}"${k === '.' ? ' aria-label="Point"' : ''}>${k}</button>`).join('')}<button data-act="key" data-v="del" aria-label="Delete">${icon('del')}</button></div>
-    <div class="btns act"><button class="btn pri" data-act="setlimit" ${value > 0 ? '' : 'disabled'}>Set limit</button></div>`;
+    <div class="btns act"><button class="btn pri" data-act="setlimit" data-v="${k}" ${value > 0 ? '' : 'disabled'}>Set limit</button></div>`;
 }
 
 // ── a category for a shop ───────────────────────────────────────────────────
@@ -117,7 +119,7 @@ const goOn = ({ sync, box }) => (sync?.refused ? '<button class="btn pri" data-a
 
 export function choices(c) {
   const { f, box } = c, next = f.coming(), n = waiting(f).length, wait = box.waiting, odd = wait.filter(w => w.problem && !w.stays);
-  return `<div>${line('sheet', 'limit', 'Monthly limit', `Card ${esc(f.main)}${next ? `, ${fmtShort(next[1])} from 1 ${monthName(next[0])}` : ''}`, fmtShort(f.limit()))}
+  return `<div>${line('sheet', 'limit', 'Monthly limit', `Card ${esc(f.main)}${next ? `, ${fmtShort(next[1])} from ${dayWords(f.months.first(next[0]))}` : ''}`, fmtShort(f.limit()))}
     ${line('sheet', 'goal', 'Goal category', 'Days without it count', esc(f.goal || 'None'))}
     ${line('sort', 'all', 'Shops without a category', n ? 'On ' + everywhere(f) + (f.several ? ' in the app' : '') : 'Every shop in the app has one', n)}
     ${f.last && !wait.length && !box.behind ? `<button class="li" data-act="undo"><span class="tx"><span class="nm">Undo the last change</span><span class="ds">${esc(f.last.what)}</span></span></button>` : ''}</div>

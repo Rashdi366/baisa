@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Figures, round3 } from '../js/figures.js';
 import { badges, dayLog, freeLog, level, pace, points, reachable, records, runs, standing, stars, startOf, thisWeek } from '../js/rules.js';
-import { firstDay } from '../js/time.js';
 import { D, K, sample } from './sample.js';
 
 const fig = change => new Figures(sample(change)), lineOf = (f, day) => dayLog(f).find(x => x.day === day);
@@ -124,6 +123,6 @@ test('records', () => { assert.deepEqual(records(fig()), [['Lowest month', 'Nove
 test('a very first day, with nothing yet', () => {
   const f = only({ '2027-01': [[3, 2]] }, { today: D(2027, 1, 3) }), g = fig({ today: D(2027, 1, 1), to: D(2027, 1, 1), edit: a => { a.cards.forEach(c => { c.months = []; }); } });
   for (const x of [f, g]) { assert.ok(Number.isFinite(points(x).total)); assert.equal(badges(x, 0).length, 11); assert.equal(records(x).length, 3); assert.ok(dayLog(x).at(-1).today); thisWeek(x); reachable(x); }
-  assert.equal(firstDay(g.first(g.main)), D(2027, 1, 1));
+  assert.equal(g.months.first(g.first(g.main)), D(2027, 1, 1));
 });
 test('without a goal category nothing is counted for it', () => { const f = fig({ edit: a => { a.goal = ''; } }); assert.deepEqual(freeLog(f), []); assert.ok(badges(f, 0).every(b => !/without/.test(b.title))); assert.equal(thisWeek(f).free.n, 0); });

@@ -3,6 +3,8 @@
 export const $ = (s, r = document) => r.querySelector(s);
 
 /** Text from the sheets is text, never markup. */
+/** From when to when a month goes, inside a sentence. It never breaks in the middle. */
+export const dates = (f, k) => `<span class="nb">${f.months.range(k)}</span>`;
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 /** The title of a panel. The panel can be pulled away by it. */

@@ -46,17 +46,17 @@ function scrub(host, o) {
 
 /**
  * The running total by day.
- * o: { n: days in the month, cur, prev?, limit?, pace?, ahead?: where the month is heading, from, to: the labels below, on(day or null) }
+ * o: { n: days in the month, cur, prev?, limit?, pace?, ahead?: where the month is heading, skip?: how many days at its start are not known, from, to: the labels below, on(day or null) }
  */
 export function lineChart(host, o) {
   const f = frame(host, 184, 46), n = o.n, cur = o.cur, prev = o.prev?.length ? o.prev.slice(0, n) : null;
   const max = niceMax(Math.max(1, ...cur, ...(prev || [0]), o.limit || 0, o.ahead || 0));
   const X = d => f.pl + d / n * f.pw, Y = v => f.pt + f.ph - Math.max(0, v) / max * f.ph;
   const line = a => [[X(0), Y(0)], ...a.map((v, i) => [X(i + 1), Y(v)])], path = p => p.map((q, i) => (i ? 'L' : 'M') + f1(q[0]) + ' ' + f1(q[1])).join('');
-  const own = line(cur), end = own[own.length - 1], ay = o.ahead != null ? f1(Y(o.ahead)) : null, id = 'over' + (++uid);
+  const own = line(cur).slice(cur.length > o.skip ? o.skip : 0), end = own[own.length - 1], ay = o.ahead != null ? f1(Y(o.ahead)) : null, id = 'over' + (++uid);
   let s = start(f) + grid(f, max, Y, ay) + ends(f, o.from, o.to);
   if (prev) s += `<path class="pv" d="${path(line(prev))}"/>`;
-  const area = path(own) + `L${f1(end[0])} ${f1(Y(0))}L${f1(X(0))} ${f1(Y(0))}Z`;
+  const area = path(own) + `L${f1(end[0])} ${f1(Y(0))}L${f1(own[0][0])} ${f1(Y(0))}Z`;
   s += `<path class="ar" d="${area}"/>`;
   if (o.limit) {
     const ly = f1(Y(o.limit));

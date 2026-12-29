@@ -3,21 +3,22 @@ import { ALL, nameless } from './figures.js';
 import { amount, fmt, fmtShort, nice, niceHtml } from './format.js';
 import { icon, tile } from './look.js';
 import { rulesPanel as rules } from './play.js';
+import { onDay } from './rules.js';
 import { scopeName } from './screens.js';
 import { choices, nameIt, notYet, SET_PANELS } from './set.js';
-import { clock, dayName, monthName, WEEKDAY, weekday, parts } from './time.js';
-import { esc, head, moment } from './ui.js';
+import { clock, dayName, monthName, nth, WEEKDAY, weekday, parts } from './time.js';
+import { dates, esc, head, moment } from './ui.js';
 
 const kv = (k, v) => `<div class="kv"><span>${esc(k)}</span><span>${v}</span></div>`;
 
 function scope(c) {
   const { f, s } = c, k = f.month;
   const line = no => {
-    const one = no === ALL ? null : f.card(no), last = one ? Math.max(0, ...one.months) : 0, quiet = one && last < k - 2, picked = s.scope === no || !f.several;
-    const under = no === ALL ? 'Everything together' : one.main ? `Limit ${fmtShort(f.limit())} a month` : quiet ? `Nothing since ${monthName(last)}` : 'No limit';
+    const one = no === ALL ? null : f.card(no), quiet = one && (one.last == null || f.months.of(one.last) < k - 2), picked = s.scope === no || !f.several;
+    const under = no === ALL ? 'Everything together' : one.main ? `Limit ${fmtShort(f.limit())} a month` : quiet ? (one.last == null ? 'Nothing so far' : `Nothing since ${onDay(f, one.last)}`) : 'No limit';
     return `<button class="li" aria-pressed="${picked}" data-act="scope" data-v="${esc(no)}"><span class="tile" style="--c:${picked ? 'var(--series)' : 'var(--t3)'}" aria-hidden="true">${icon('card', 20)}</span><span class="tx"><span class="nm">${esc(scopeName(f, no))}${picked ? ' \u2713' : ''}</span><span class="ds">${under}</span></span><span class="am">${amount(f.total(no, k))}</span></button>`;
   };
-  return `${head('Which cards')}<div class="sub">${monthName(k)} so far</div><div>${[...(f.several ? [ALL] : []), ...f.cards.map(x => x.no)].map(line).join('')}</div><div class="sub">Which cards the app shows is chosen in your spreadsheet, on the Phone tab.</div>`;
+  return `${head('Which cards')}<div class="sub">${monthName(k)} so far${f.months.plain ? '' : `, ${dates(f, k)}`}</div><div>${[...(f.several ? [ALL] : []), ...f.cards.map(x => x.no)].map(line).join('')}</div><div class="sub">Which cards the app shows is chosen in your spreadsheet, on the Phone tab.</div>`;
 }
 
 function buy(c) {
@@ -35,7 +36,7 @@ function settings(c) {
   ${choices(c)}
   <div class="kv"><span>Look</span><span class="ctl" role="group" aria-label="Look">${choice('auto', 'Like the phone')}${choice('dark', 'Dark')}${choice('light', 'Light')}</span></div>
   <h3 class="hd">Your sheets</h3>
-  <div>${kv('Complete up to', at(f.status.to))}${kv('Last bank email', at(f.status.mail))}${kv('Email script', f.status.update == null ? '\u2013' : `last update ${at(f.status.update)}`)}${kv('Last problem', esc(f.status.problem || 'None'))}</div>
+  <div>${kv('Complete up to', at(f.status.to))}${kv('Last bank email', at(f.status.mail))}${kv('Email script', f.status.update == null ? '\u2013' : `last update ${at(f.status.update)}`)}${kv('Last problem', esc(f.status.problem || 'None'))}${kv('A month starts on', nth(f.months.starts))}</div>
   <h3 class="hd">This phone</h3>
   <div>${kv('Paired since', esc(moment(sync.pair.since)))}${kv('Version', `app ${build}, bridge ${esc(c.f.build ?? '')}`)}</div>
   <div class="btns" style="margin-top:8px"><button class="btn" data-act="screen" data-v="check">Connection check</button><button class="btn" data-act="sheet" data-v="unpair">Unpair</button></div>`;

@@ -4,7 +4,6 @@ import { ALL, Figures } from '../js/figures.js';
 import { PANELS } from '../js/panels.js';
 import { goals } from '../js/play.js';
 import { activity, notes, today, trends } from '../js/screens.js';
-import { monthOf } from '../js/time.js';
 import { D, K, sample } from './sample.js';
 
 /** What the app hands to a screen. Charts are drawn later, on a real page, so here they stay undrawn. */
@@ -38,8 +37,8 @@ test('Trends, Limit: each month is measured against its own limit', () => {
 test('Trends, Year: the months within the limit are counted with the limit they had', () => {
   assert.match(words(trends(on({}, { part: 'limit', period: 'year', year: 2026 }))), /970\.000 1 of 3 months within the limit/);
   const jan = words(trends(on({}, { part: 'limit', period: 'year', year: 2027, picked: 1 }))); assert.match(jan, /January so far/); assert.doesNotMatch(jan, /within the limit/, 'no month of this year has finished');
-  assert.match(words(trends(on({ today: D(2026, 12, 28) }, { part: 'limit', period: 'year', year: 2026, picked: 12 }))), /1 of 2 finished months within the limit/, 'the running month has not made it yet');
-  assert.match(words(trends(on({ to: D(2026, 12, 30) }, { part: 'limit', period: 'year', year: 2026, picked: 12 }))), /1 of 2 finished months within the limit/, 'and one the sheets have not read to its end has not either');
+  assert.match(words(trends(on({ today: D(2026, 12, 28) }, { part: 'limit', period: 'year', year: 2026, picked: 12 }))), /1 of 2 complete months within the limit/, 'the running month has not made it yet');
+  assert.match(words(trends(on({ to: D(2026, 12, 30) }, { part: 'limit', period: 'year', year: 2026, picked: 12 }))), /1 of 2 complete months within the limit/, 'and one the sheets have not read to its end has not either');
 });
 test('Activity: by day, with refunds as such, and the search goes over names and categories', () => {
   const t = words(activity(on())); assert.match(t, /Today 12\.250/); assert.match(t, /Yesterday 10\.500/); assert.match(t, /Monday 28 Dec 2026/); assert.match(t, /\+ ?20\.000/);
@@ -151,7 +150,7 @@ test('every panel has one title, and can be pulled away by it', () => {
 test('nothing breaks in the first hour of a new year, before any purchase', () => {
   const bare = { today: D(2027, 1, 1), edit: a => { a.now.minute = 2; a.cards.forEach(c => { c.months = c.months.filter(m => m.start < D(2027, 1, 1)); }); a.cards.forEach(c => { c.to = D(2026, 12, 31); }); } };
   for (const s of [{}, { part: 'limit' }, { period: 'year', year: 2027, picked: 1 }, { period: 'year', year: 2027, picked: 12, part: 'limit' }, { scope: '2001' }, { cat: 'Groceries' }]) { const c = on(bare, s); assert.ok(!/NaN|undefined|null|Infinity/.test(words(trends(c)) + words(today({ ...c, after: [] })) + words(activity({ ...c, after: [] }))), JSON.stringify(s)); }
-  assert.match(words(today(on(bare))), /320\.000 left/); assert.equal(monthOf(D(2027, 1, 1)), K(2027, 1));
+  assert.match(words(today(on(bare))), /320\.000 left/); assert.equal(on(bare).f.month, K(2027, 1));
 });
 test('Today says in one note what waits, why, and from when the figures are, and its button is the one that helps', () => {
   const at = (sync, box) => { const c = on({}, {}, sync); Object.assign(c.box, box); const html = today(c), from = html.split('class="vt">Today')[1].split('<section')[0]; return { t: words(from), n: from.split('class="note').length - 1, does: [...from.matchAll(/data-act="(send|refresh|newcode)"/g)].map(m => m[1]).join() }; };
