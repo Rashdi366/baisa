@@ -133,6 +133,13 @@ test('what was turned down is kept until the owner has read it, also over a rest
   await b.o.add(shop('OTHER', 'Bills')); assert.deepEqual(b.o.told, told); await b.o.add(shop('no', 'Health')); assert.deepEqual(b.o.told, [], 'the same shop has another answer now'); assert.equal(b.store.m.has('told'), false);
   await a.o.add(shop('NO', 'Bills')); assert.equal(a.o.told.length, 1); a.o.seen(); assert.deepEqual(a.o.told, []); assert.equal(a.store.m.has('told'), false); await a.o.add(shop('NO', 'Bills')); a.o.clear(); assert.deepEqual(a.o.told, []);
 });
+test('when a card has gone from the app, remarks about it go and the changes themselves stay', async () => {
+  const a = box(async () => { throw new BridgeError('failed', 'The file of card 2001 could not be read. Service error'); }), LIMIT = { what: 'limit', start: 46388, limit: 250 };
+  a.o.tell({ q: shop('KORTA', 'Bills'), text: 'The file of card 2001 has a line for it.', done: true }); a.o.tell({ q: LIMIT, text: 'Another one counts.', done: true }); await a.o.add(shop('PEBBLE', 'Bills')); assert.match(a.o.waiting[0].problem, /card 2001/);
+  const was = [...a.store.m.values()].join(), seen = []; a.o.tidy(t => { seen.push(t); return true; }); assert.equal([...a.store.m.values()].join(), was, 'as long as all is there nothing changes'); assert.deepEqual(seen.map(t => t.text), ['The file of card 2001 has a line for it.', 'Another one counts.', 'The file of card 2001 could not be read. Service error']);
+  a.o.tidy(t => !t.text.includes('2001')); assert.deepEqual(a.o.told.map(t => t.q), [LIMIT]); assert.deepEqual(a.o.waiting.map(w => [w.words, w.problem]), [['Pebble is Bills', 'Your spreadsheet could not do that.']]); assert.ok(![...a.store.m.values()].join().includes('2001'), 'nor is anything of it kept on the phone');
+  const b = box(async () => true, a.store); assert.equal(b.o.told.length, 1); assert.equal(await b.o.flush(), true); assert.deepEqual(b.log[0], ['send', 'shop', 'PEBBLE']); b.o.tidy(() => false); assert.equal(b.store.m.has('told'), false);
+});
 test('a remark about something that was done is kept as well, and it still counts as saved', async () => {
   const a = box(async () => true); a.o.send = async (what, list) => ({ figures: true, refused: [], notes: [{ id: list[0].id, text: 'One file has its own line.' }] }); assert.equal(await a.o.add(shop('KORTA', 'Bills')), true);
   assert.deepEqual(a.log, [['saved', 'shop'], ['remark', 'shop', 'One file has its own line.']]); assert.deepEqual(a.o.told, [{ q: shop('KORTA', 'Bills'), text: 'One file has its own line.', done: true }]);

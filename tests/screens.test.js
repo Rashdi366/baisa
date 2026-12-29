@@ -47,7 +47,7 @@ test('Activity: by day, with refunds as such, and the search goes over names and
 });
 test('a purchase opens with everything the sheet says about it', () => {
   const c = on(); c.s.buy = c.f.rows.find(r => r.shop === 'SOFTBOX').id; const t = words(PANELS.buy(c)); for (const w of ['Softbox', 'SOFTBOX', 'Sat 2 Jan 2027, 08:20', 'Debit card 2001', 'Subscriptions', 'USD 9.00', 'OMR amount estimated']) assert.ok(t.includes(w), w);
-  c.s.buy = 'gone'; assert.match(words(PANELS.buy(c)), /no longer in the sheets/);
+  c.s.buy = 'gone'; assert.match(words(PANELS.buy(c)), /no longer in the app/);
 });
 test('names from the bank are shown as text and never as markup', () => {
   const bad = '<img src=x onerror=alert(1)>"\'&', c = on({ edit: a => { a.cards[0].months.at(-1).rows[0][2] = bad; a.cards[0].months.at(-1).rows[0][5] = bad; a.cards[0].months.at(-1).rows[0][6] = bad; a.status.problem = bad; a.status.to -= 5; a.cards.forEach(x => { x.to -= 5; }); } });
@@ -97,7 +97,7 @@ test('a month whose tab is missing is not one without spending', () => {
 });
 test('the first days of a month, before the sheets have got to it', () => {
   const late = { to: D(2026, 12, 30), edit: a => { a.cards.forEach(c => { c.months = c.months.filter(m => m.start < D(2027, 1, 1)); }); } }, t = words(today(on(late)));
-  assert.match(t, /\? Not known yet 320\.000 left/); assert.doesNotMatch(t, /On plan|below average|above average/); assert.match(t, /All two cards January 0\.000/); const l = words(trends(on(late, { part: 'limit' }))); assert.match(l, /\? Not known yet/); assert.match(l, /Nothing of January has been read yet\./); assert.doesNotMatch(l, /has not been passed|On plan|Nothing spent/); assert.match(words(trends(on(late))), /Nothing of January has been read yet\./);
+  assert.match(t, /\? Not known yet 320\.000 left/); assert.doesNotMatch(t, /On plan|below average|above average/); assert.match(t, /Both cards January 0\.000/); const l = words(trends(on(late, { part: 'limit' }))); assert.match(l, /\? Not known yet/); assert.match(l, /Nothing of January has been read yet\./); assert.doesNotMatch(l, /has not been passed|On plan|Nothing spent/); assert.match(words(trends(on(late))), /Nothing of January has been read yet\./);
 });
 test('Today leads to every purchase, whatever was searched for before', () => {
   assert.match(today(on()), /data-act="all" aria-label="See all purchases"/);
@@ -126,7 +126,23 @@ test('a limit of nothing breaks no figure', () => {
   const zero = { edit: a => { a.limit.list = [[D(2026, 1, 1), 0]]; } }; for (const c of [on(zero), on(zero, { part: 'limit' }), on(zero, { part: 'limit', period: 'year' }), on({ edit: a => { zero.edit(a); a.cards[0].months = []; } }, { part: 'limit' })]) assert.ok(!/NaN|Infinity|undefined/.test(words(today({ ...c, after: [] })) + today({ ...c, after: [] }) + words(trends(c))));
 });
 test('the panel with the cards and the settings', () => {
-  const t = words(PANELS.scope(on())); assert.match(t, /All two cards ✓/); assert.match(t, /Limit 320 a month 16\.750/); assert.match(t, /No limit 10\.500/); assert.match(words(PANELS.settings(on())), /Version app 1, bridge 1/);
+  const t = words(PANELS.scope(on())); assert.match(t, /Both cards ✓/); assert.match(t, /Limit 320 a month 16\.750/); assert.match(t, /No limit 10\.500/); assert.match(words(PANELS.settings(on())), /Version app 1, bridge 1/);
+});
+/** In the spreadsheet no other card has a tick, so only the main one comes along. */
+const alone = { edit: a => { a.cards = a.cards.slice(0, 1); } }, WAYS = [{}, { month: K(2026, 11) }, { chart: 'bars' }, { list: 'shops' }, { cat: 'Groceries' }, { period: 'year', year: 2027, picked: 1 }, { period: 'year', year: 2026, picked: 11 }, { part: 'limit' }, { part: 'limit', month: K(2026, 10) }, { part: 'limit', period: 'year', year: 2026, picked: 12 }];
+test('with the main card alone, Trends says the same as with that card chosen among several', () => {
+  for (const scope of [ALL, '1001']) for (const s of WAYS) assert.equal(trends(on(alone, { ...s, scope })), trends(on({}, { ...s, scope: '1001' })), scope + JSON.stringify(s));
+  const gone = { edit: a => { alone.edit(a); a.cards[0].months = a.cards[0].months.filter(m => m.start !== D(2026, 12, 1)); a.differs = [{ card: '1001', month: 'Dec 2026', rows: null, sheet: 360 }]; } }; assert.match(words(trends(on(gone, { month: K(2026, 12) }))), /OMR 0\.000 .* not known/, 'nothing is known of a month without a tab');
+});
+test('with the main card alone, nothing speaks of all cards or of other ones', () => {
+  const more = { later: [], others: true, ask: null, pick: 'Groceries', name: 'KORTA', text: 'KORTA', typed: '300', from: 'next' }, c = (s, change = alone) => { const x = on(change, { ...more, ...s }); x.s.buy = x.f.rows[0].id; return x; };
+  const all = change => [today(c({}, change)), goals(c({}, change)), activity(c({}, change)), activity(c({ card: '1001', q: 'korta' }, change)), ...Object.values(PANELS).map(p => p(c({}, change))), ...WAYS.map(s => trends(c(s, change)))].join('\n'), odd = /all one|all cards|other cards|on the others|together|2001/i;
+  assert.doesNotMatch(all(), odd); assert.match(all({}), odd);
+  assert.doesNotMatch(today(c()), /data-act="trend" data-v="all"/); assert.doesNotMatch(activity(c()), /class="chips"/); assert.match(activity(c({}, {})), /class="chips"/); assert.match(words(PANELS.scope(c())), /^Which cards January so far Card 1001 \u2713 Limit 320 a month 16\.750 Which cards the app shows is chosen in your spreadsheet, on the Phone tab\.$/);
+  assert.match(words(PANELS.sort(c())), /1 shop to go on card 1001 Korta/); assert.match(words(PANELS.settings(c())), /Shops without a category On card 1001 1/); assert.match(words(PANELS.limit(c())), /For card 1001\. /);
+});
+test('where to choose the cards stands with the cards, and what counts for the goal is what the app shows', () => {
+  assert.match(words(PANELS.scope(on())), /Card 2001 No limit 10\.500 Which cards the app shows is chosen in your spreadsheet, on the Phone tab\.$/); assert.match(words(PANELS.goal(on())), /on any card in the app, count towards/); assert.match(words(PANELS.rules(on())), /Nothing bought in that category on any card in the app\./);
 });
 test('every panel has one title, and can be pulled away by it', () => {
   const c = on(); Object.assign(c.s, { buy: c.f.rows[0].id, typed: '300', from: 'next', later: [], others: false, ask: null, pick: 'Groceries', name: 'KORTA', text: 'KORTA' });

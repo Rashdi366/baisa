@@ -13,16 +13,16 @@ const kv = (k, v) => `<div class="kv"><span>${esc(k)}</span><span>${v}</span></d
 function scope(c) {
   const { f, s } = c, k = f.month;
   const line = no => {
-    const one = no === ALL ? null : f.card(no), last = one ? Math.max(0, ...one.months) : 0, quiet = one && last < k - 2, picked = s.scope === no;
+    const one = no === ALL ? null : f.card(no), last = one ? Math.max(0, ...one.months) : 0, quiet = one && last < k - 2, picked = s.scope === no || !f.several;
     const under = no === ALL ? 'Everything together' : one.main ? `Limit ${fmtShort(f.limit())} a month` : quiet ? `Nothing since ${monthName(last)}` : 'No limit';
     return `<button class="li" aria-pressed="${picked}" data-act="scope" data-v="${esc(no)}"><span class="tile" style="--c:${picked ? 'var(--series)' : 'var(--t3)'}" aria-hidden="true">${icon('card', 20)}</span><span class="tx"><span class="nm">${esc(scopeName(f, no))}${picked ? ' \u2713' : ''}</span><span class="ds">${under}</span></span><span class="am">${amount(f.total(no, k))}</span></button>`;
   };
-  return `${head('Which cards')}<div class="sub">${monthName(k)} so far</div><div>${[ALL, ...f.cards.map(x => x.no)].map(line).join('')}</div>`;
+  return `${head('Which cards')}<div class="sub">${monthName(k)} so far</div><div>${[...(f.several ? [ALL] : []), ...f.cards.map(x => x.no)].map(line).join('')}</div><div class="sub">Which cards the app shows is chosen in your spreadsheet, on the Phone tab.</div>`;
 }
 
 function buy(c) {
   const { f, s } = c, r = f.row(s.buy);
-  if (!r) return `${head('Purchase')}<div class="sub">This purchase is no longer in the sheets.</div>`;
+  if (!r) return `${head('Purchase')}<div class="sub">This purchase is no longer in the app.</div>`;
   const name = f.nameOf(r.shop), shown = nice(name), p = parts(r.day), card = f.card(r.card);
   return `<div class="txtop pull">${tile(r.cat, 'lg')}<h2 id="sheetTitle" tabindex="-1">${niceHtml(name)}</h2>${shown !== r.shop && !nameless(r.shop) ? `<div class="sub">${esc(r.shop)}</div>` : ''}${amount(r.amt, { list: true })}</div>
     <div>${kv('When', `${WEEKDAY[weekday(r.day)].slice(0, 3)} ${dayName(r.day)} ${p.y}${r.minute ? ', ' + clock(r.minute) : ''}`)}${kv('Card', `${esc(card.kind)} card ${esc(r.card)}`)}${kv('Category', esc(r.cat))}${r.charged ? kv('Charged in', esc(r.charged)) : ''}${r.note ? kv('Note', esc(r.note)) : ''}</div>${nameIt(c, r)}`;

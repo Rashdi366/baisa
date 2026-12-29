@@ -9,13 +9,13 @@ import { BACK, Outbox, sayAll } from './outbox.js';
 import { PANELS } from './panels.js';
 import { isApple, isStandalone, mendHeight, textScale } from './phone.js';
 import { badge, game, goals, starLine, starTile } from './play.js';
-import { activity, feed, tint, today, trends } from './screens.js';
-import { asked, asTyped, capital, first, limitChange, notYet, outcomes, press, reachText, typed, unused } from './set.js';
+import { activity, tint, today, trends } from './screens.js';
+import { asked, asTyped, capital, first, limitChange, notYet, outcomes, press, reachText, stillHere, typed, unused } from './set.js';
 import { asRule, reached, ruleFor, ruleText } from './shops.js';
 import { store } from './store.js';
 import { Sync } from './sync.js';
 import { monthOf, yearOf } from './time.js';
-import { $, over, toast, underway } from './ui.js';
+import { $, around, over, toast, underway } from './ui.js';
 import { installScreen, pairScreen, waitScreen } from './welcome.js';
 import { showPresses } from './press.js';
 
@@ -102,14 +102,18 @@ function prove() {
 /** Sends what waits and fetches the figures, unless they came along with the last answer. True when they are fresh. */
 async function bring() { const from = sync.at; if (outbox.unsent) await outbox.flush(); return sync.at !== from && !outbox.unsent ? true : sync.refresh(); }
 
+/** Whether the app has this card, or all of them are meant. Which ones it has is chosen in the spreadsheet. */
+const shows = no => no === ALL || !!F.card(no);
 /** Works the answer into figures, and keeps the screen's own choices inside what exists. */
 function figures() {
   if (!sync.answer) { F = null; return; }
   const was = F?.month;
-  if (F?.answer !== sync.answer || F.version !== outbox.version) { F = new Figures(sync.answer, outbox.changes); F.answer = sync.answer; F.version = outbox.version; F.build = sync.answer.build; }
+  if (F?.answer !== sync.answer || F.version !== outbox.version) { F = new Figures(sync.answer, outbox.changes); F.answer = sync.answer; F.version = outbox.version; F.build = sync.answer.build; outbox.tidy(t => stillHere(F, t)); }
   if (!store.get('look') && sync.answer.look && sync.answer.look !== look) { look = sync.answer.look; dress(); }      // a new phone takes the look that was chosen before
-  if (S.scope !== ALL && !F.card(S.scope)) S.scope = ALL;
-  if (S.card !== ALL && !F.card(S.card)) S.card = ALL;
+  if (!shows(S.scope)) S.scope = ALL;                                            // a card has lost its tick in the spreadsheet
+  if (!shows(S.card)) S.card = ALL;
+  if (!shows(store.get('view')?.scope || ALL)) keepView();                       // so nothing on this phone keeps its number
+  if (S.name && !F.rows.some(r => F.nameOf(r.shop) === S.name)) S.name = S.text = '';
   const turned = was != null && was !== F.month;                                 // a month has ended while the app was open: whoever stood on the running one goes along
   if (S.month == null || S.month > F.month || (turned && S.month === was)) S.month = F.month;
   if (S.year == null || S.year > yearOf(F.month) || (turned && S.year === yearOf(was))) S.year = yearOf(F.month);
@@ -136,9 +140,9 @@ function render({ keep = false, from = null } = {}) {
   document.querySelectorAll('.view').forEach(v => { v.classList.toggle('on', v === el); if (v !== el) v.innerHTML = ''; });      // one screen at a time, so no two things on the page share a name
   document.body.classList.toggle('busy', c.sync.state === 'busy');
   $('#tabs').hidden = !app;
-  if (app && keep && S.tab === 'activity' && document.activeElement?.id === 'q') { $('#feed').innerHTML = feed(c); return; }      // someone is typing in the search box
   if (app) {
-    el.innerHTML = TABS[S.tab][2](c);
+    const box = keep && S.tab === 'activity' && document.activeElement?.id === 'q' && $('.search', el), html = TABS[S.tab][2](c);
+    if (box) around(box, html); else el.innerHTML = html;                       // someone is typing in the search box, so that stays
     $('#tabs').innerHTML = Object.entries(TABS).map(([k, t]) => `<button class="${S.tab === k ? 'on' : ''}" data-act="tab" data-v="${k}" ${S.tab === k ? 'aria-current="page"' : ''}>${icon(t[1])}${t[0]}</button>`).join('');
     const colour = tint(c); el.style.background = colour ? `linear-gradient(180deg, color-mix(in srgb, ${colour} 46%, var(--bg)), var(--bg) 300px)` : '';
     c.after.forEach(job => job());
@@ -149,6 +153,7 @@ function render({ keep = false, from = null } = {}) {
   $('h1', el)?.setAttribute('tabindex', '-1');
   el.scrollTop = top; chips(el, along);
   if (S.sheet && !app && S.sheet !== 'unpair') closeSheet();
+  else if (S.sheet === 'name' && !S.name) openSheet(S.via);                                                   // the shop is no longer in the app: back to where the category was chosen
   else if (S.sheet === 'name' && document.activeElement?.id === 'text') reach();                              // someone is typing
   else if (S.sheet) $('#sheetBody').innerHTML = PANELS[S.sheet](c);
   giveBack(focus);
@@ -157,7 +162,7 @@ function render({ keep = false, from = null } = {}) {
 /** A new drawing replaces the button that was just used. Whoever listens instead of looks must not lose their place because of that. */
 const placeOf = b => (b ? (b.tagName === 'H1' ? '.view.on h1' : b.id ? '#' + b.id : `[data-act="${b.dataset.act}"]${b.dataset.v == null ? '' : `[data-v="${CSS.escape(b.dataset.v)}"]`}`) : null);
 const held = () => placeOf(document.activeElement?.closest?.('[data-act],#chart,#sheetTitle,h1'));
-/** A closed panel keeps its last content, so a place is looked for only where something can be seen. */
+/** A panel on its way down still has its content, so a place is looked for only where something can be used. */
 const inSight = where => [...document.querySelectorAll(where)].find(e => e.closest(S.sheet ? '#sheet' : '.view.on,#tabs'));
 /** What was used is often gone, because another page has come. Then its heading is the place to go on from. */
 function giveBack(where) {
@@ -190,7 +195,7 @@ function closeSheet() {
   S.sheet = null; $('#sheet').classList.remove('on'); $('#sheet').style.transform = ''; $('#scrim').classList.remove('on'); $('#views').inert = false; $('#tabs').inert = false;
   if (opener) (inSight(opener) || $('.view.on h1'))?.focus({ preventScroll: true });
   opener = null;
-  setTimeout(catchUp);
+  setTimeout(catchUp); setTimeout(() => { if (!S.sheet) $('#sheetBody').innerHTML = ''; }, 400);      // out of sight it is emptied, so that it does not go on naming what the app may no longer show
 }
 /** Pulled by its handle or its title, the panel follows the finger down and closes when it is let go far enough. */
 (() => {
@@ -262,7 +267,7 @@ const ACTS = {
     const el = $('#v-trends'), was = S.cat; if (v) stood = el.scrollTop;
     fresh({ cat: v || null }, !v && placeOf({ dataset: { act: 'cat', v: was } })); if (!v) el.scrollTop = stood;      // back to the line it was opened from
   },
-  card: v => go({ card: v, shown: 0 }),
+  card: v => go({ card: shows(v) ? v : ALL, shown: 0 }),
   shown: v => { const n = document.querySelectorAll('#feed .li').length; go({ shown: +v }); document.querySelectorAll('#feed .li')[n]?.focus({ preventScroll: true }); },
   sheet: v => { if (v === 'limit') { const k = running(), next = F.coming(k); Object.assign(S, { typed: asTyped(next ? next[1] : F.limit(k)), untouched: true, from: 'next' }); } openSheet(v); },
   close: () => closeSheet(),

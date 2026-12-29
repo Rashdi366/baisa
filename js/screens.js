@@ -9,8 +9,10 @@ import { clock, dateIn, dayLong, dayName, daysIn, firstDay, MON, monthName, shor
 import { $, esc } from './ui.js';
 
 const NUMBER = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
-export const allCards = f => `All ${NUMBER[f.cards.length] || f.cards.length} cards`;
+export const allCards = f => (f.cards.length === 2 ? 'Both cards' : `All ${NUMBER[f.cards.length] || f.cards.length} cards`);
 export const scopeName = (f, scope) => (scope === ALL ? allCards(f) : 'Card ' + scope);
+/** Whose figures Trends shows. When the main card is the only one in the app, always that one. */
+const whose = ({ f, s }) => (s.part === 'limit' || !f.several ? f.main : s.scope);
 export const byNewest = (a, b) => b.day - a.day || b.minute - a.minute || b.i - a.i;
 
 const pill = s => `<span class="status ${s.key}" style="--st:var(--${s.key})"><i aria-hidden="true">${s.sign}</i>${s.label}</span>`;
@@ -107,7 +109,7 @@ export function today(c) {
   ${hero(c)}
   ${c.game ? c.game(c) : ''}
   ${toSort(c)}
-  ${everything(c)}
+  ${f.several ? everything(c) : ''}
   ${latest.length ? `<section class="card" style="padding:10px 16px 6px"><div class="ch"><h2>Latest</h2><button class="lk" data-act="all" aria-label="See all purchases">See all</button></div>${latest.map(r => purchase(f, r, day(r))).join('')}</section>` : ''}
   ${freshness(c)}`;
 }
@@ -127,7 +129,7 @@ const former = (f, no, k, cat) => (k > f.first(no) && !f.lost(no, k - 1) ? f.run
 const shortDay = day => `${WEEKDAY[weekday(day)].slice(0, 3)} ${dayName(day)}`;
 
 function monthCard(c) {
-  const { f, s } = c, lim = s.part === 'limit', no = lim ? f.main : s.scope, k = s.month, n = daysIn(k), first = firstDay(k), running = k === f.month, limit = f.limit(k), open = !f.closed(no, k);
+  const { f, s } = c, lim = s.part === 'limit', no = whose(c), k = s.month, n = daysIn(k), first = firstDay(k), running = k === f.month, limit = f.limit(k), open = !f.closed(no, k);
   const days = f.days(no, k), run = f.running(no, k), total = f.total(no, k), bars = s.chart === 'bars', known = days.length;
   const before = lim ? null : former(f, no, k), ahead = lim && running && known && known < n && !bars ? round3(total / known * n) : null;
   const cap = no !== ALL && f.lost(no, k) ? 'not known' : lim ? (total > limit ? `${fmt(total - limit)} above ${fmtShort(limit)}` : `${fmt(limit - total)} left of ${fmtShort(limit)}`) : open ? (known > 1 ? `1\u2013${known} ${shortMonth(k)} \u00b7 spent so far` : 'spent so far') : `spent in ${monthName(k)}`;
@@ -176,7 +178,7 @@ function limitTiles(c) {
 }
 
 function listCard(c) {
-  const { f, s } = c, year = s.period === 'year', no = s.part === 'limit' ? f.main : s.scope, at = year ? s.year : s.month, shops = !year && s.list === 'shops';
+  const { f, s } = c, year = s.period === 'year', no = whose(c), at = year ? s.year : s.month, shops = !year && s.list === 'shops';
   const cats = f.byCategory(no, at, year), whole = sum(cats.map(x => Math.max(0, x.amt)));
   const items = shops
     ? f.byShop(no, at).map(o => `<div class="li">${tile(o.cat)}<span class="tx"><span class="nm">${niceHtml(o.name)}</span><span class="ds">${plural(o.n, 'purchase')} \u00b7 ${esc(o.cat)}</span></span><span class="am">${amount(o.amt)}</span></div>`)
@@ -187,7 +189,7 @@ function listCard(c) {
 }
 
 function insights(c) {
-  const { f, s } = c, lim = s.part === 'limit', no = lim ? f.main : s.scope, k = s.month, out = [], cats = f.byCategory(no, k), total = f.total(no, k), n = daysIn(k), running = k === f.month, limit = f.limit(k), name = monthName(k);
+  const { f, s } = c, lim = s.part === 'limit', no = whose(c), k = s.month, out = [], cats = f.byCategory(no, k), total = f.total(no, k), n = daysIn(k), running = k === f.month, limit = f.limit(k), name = monthName(k);
   const against = lim && limit > 0 ? limit : sum(cats.map(x => Math.max(0, x.amt)));                        // a refund makes the month smaller, not a category's share larger
   if (cats.length && cats[0].amt > 0) out.push(`${cats[0].cat} is the largest: ${fmt(cats[0].amt)}, ${Math.round(cats[0].amt / against * 100)}% of the ${lim && limit > 0 ? 'limit' : 'month'}.`);
   const rows = f.list(no, k); let big = null;
@@ -210,7 +212,7 @@ function insights(c) {
 }
 
 function yearCard(c) {
-  const { f, s } = c, lim = s.part === 'limit', no = lim ? f.main : s.scope, y = s.year, years = f.years(no), base = y * 12;
+  const { f, s } = c, lim = s.part === 'limit', no = whose(c), y = s.year, years = f.years(no), base = y * 12;
   const months = Array.from({ length: 12 }, (_, i) => (base + i < f.first(no) || base + i > f.month || (no !== ALL && f.lost(no, base + i)) ? null : f.total(no, base + i))), have = months.filter(v => v != null), total = sum(have);
   const last = months.length - 1 - [...months].reverse().findIndex(v => v != null), pick = months[s.picked - 1] != null ? s.picked : last + 1, k = base + pick - 1, v = months[pick - 1], running = k === f.month;
   const usual = y === yearOf(f.month) ? f.usual(no) : f.average(no, base, base + 11), limits = months.map((m, i) => (m == null ? null : f.limit(base + i))), one = new Set(limits.filter(x => x != null)).size === 1;
@@ -232,7 +234,7 @@ export function trends(c) {
   const { f, s } = c;
   if (s.cat) return category(c);
   const lim = s.part === 'limit', year = s.period === 'year', next = f.coming();
-  return `<div class="top">${lim ? `<button class="pill" data-act="sheet" data-v="limit" aria-label="Limit ${fmt(f.limit())}${next ? `, ${fmt(next[1])} from 1 ${monthName(next[0])}` : ''}. Change it">${icon('target', 20)}Limit ${fmt(f.limit())}${icon('down', 18)}</button>` : `<button class="pill" data-act="sheet" data-v="scope" aria-label="Which cards: ${esc(scopeName(f, s.scope))}">${icon('card', 20)}${esc(scopeName(f, s.scope))}${icon('down', 18)}</button>`}<div class="sp"></div>${gear}</div>
+  return `<div class="top">${lim ? `<button class="pill" data-act="sheet" data-v="limit" aria-label="Limit ${fmt(f.limit())}${next ? `, ${fmt(next[1])} from 1 ${monthName(next[0])}` : ''}. Change it">${icon('target', 20)}Limit ${fmt(f.limit())}${icon('down', 18)}</button>` : `<button class="pill" data-act="sheet" data-v="scope" aria-label="Which cards: ${esc(scopeName(f, whose(c)))}">${icon('card', 20)}${esc(scopeName(f, whose(c)))}${icon('down', 18)}</button>`}<div class="sp"></div>${gear}</div>
   <h1 class="vh">Trends</h1>
   ${notes(c)}
   <div class="tabs" role="group" aria-label="What to show"><button aria-pressed="${!lim}" class="${lim ? '' : 'on'}" data-act="part" data-v="spending">${icon('line', 18)}Spending</button><button aria-pressed="${lim}" class="${lim ? 'on' : ''}" data-act="part" data-v="limit">${icon('target', 18)}Limit</button></div>
@@ -246,7 +248,7 @@ export function trends(c) {
 
 /** One category in one month, with its purchases. */
 function category(c) {
-  const { f, s } = c, no = s.part === 'limit' ? f.main : s.scope, k = s.month, n = daysIn(k), cat = s.cat, first = firstDay(k), days = f.days(no, k, cat), run = f.running(no, k, cat), total = f.total(no, k, cat), before = former(f, no, k, cat);
+  const { f, s } = c, no = whose(c), k = s.month, n = daysIn(k), cat = s.cat, first = firstDay(k), days = f.days(no, k, cat), run = f.running(no, k, cat), total = f.total(no, k, cat), before = former(f, no, k, cat);
   const read = d => ({ date: shortDay(first + d - 1), day: `${fmt(days[d - 1])} that day`, big: run[d - 1], cap: 'Spent so far', x: before && before[d - 1] != null ? `${monthName(k - 1)} by then ${fmt(before[d - 1])}` : '' });
   c.after.push(() => { const host = $('#chart'), card = host.closest('.chartcard'); lineChart(host, { n, cur: run, prev: before, from: `1 ${shortMonth(k)}`, to: `${n} ${shortMonth(k)}`, on: d => readout(card, d == null ? null : read(d)) }); });
   const rows = f.list(no, k, cat).sort(byNewest);
@@ -275,10 +277,10 @@ export function feed(c) {
 }
 export function activity(c) {
   const { f, s } = c;
-  c.after.push(() => { const q = $('#q'); q.value = s.q; q.oninput = () => { s.q = q.value; s.shown = 0; $('#feed').innerHTML = feed(c); }; });
+  c.after.push(() => { const q = $('#q'); if (q.value !== s.q) q.value = s.q; q.oninput = () => { s.q = q.value; s.shown = 0; $('#feed').innerHTML = feed(c); }; });
   return `<div class="top"><h1 class="vt">Activity</h1></div>
   ${notes(c)}
   <label class="search">${icon('search', 20)}<input id="q" type="search" placeholder="Search shops and categories" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="search" aria-label="Search shops and categories"></label>
-  <div class="chips" role="group" aria-label="Card">${[ALL, ...f.cards.map(x => x.no)].map(n => `<button class="chip${s.card === n ? ' on' : ''}" aria-pressed="${s.card === n}" data-act="card" data-v="${esc(n)}">${n === ALL ? 'All cards' : esc(n)}</button>`).join('')}</div>
+  ${f.several ? `<div class="chips" role="group" aria-label="Card">${[ALL, ...f.cards.map(x => x.no)].map(n => `<button class="chip${s.card === n ? ' on' : ''}" aria-pressed="${s.card === n}" data-act="card" data-v="${esc(n)}">${n === ALL ? 'All cards' : esc(n)}</button>`).join('')}</div>` : ''}
   <div id="feed">${feed(c)}</div>`;
 }

@@ -30,7 +30,7 @@ export class Figures {
     this.limits = answer.limit.list.map(([from, limit, on]) => [monthOf(from), limit, typeof on === 'number' ? on : null]).sort((a, b) => a[0] - b[0] || (a[2] || 0) - (b[2] || 0));      // from which month, how much, set on which day
     this.missed = Array.isArray(answer.limit.missed) ? [monthOf(answer.limit.missed[0]), answer.limit.missed[1]] : null;      // one that was to come and that the sheet never used
     this.cards = answer.cards.map(c => ({ no: c.no, kind: c.kind, main: !!c.main, to: c.to, from: c.from == null ? null : monthOf(c.from), until: c.until == null ? null : monthOf(c.until), months: c.months.map(m => monthOf(m.start)) }));
-    this.main = this.cards.find(c => c.main).no;
+    this.main = this.cards.find(c => c.main).no; this.several = this.cards.length > 1;      // which cards come along is chosen in the spreadsheet, and the main one can be the only one
     this.categories = answer.categories.filter(c => c !== TO_CONFIRM); this.partly = (answer.partly || []).filter(c => c !== TO_CONFIRM);      // partly: those that only some card files have
     this.goal = this.category(answer.goal); this.skipped = answer.skipped.slice(); this.named = answer.named.map(n => n.slice());
     this.status = answer.status; this.differs = answer.differs.map(d => ({ ...d, k: monthNamed(d.month) })); this.last = answer.last; this.names = answer.names || {};

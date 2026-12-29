@@ -3,13 +3,15 @@ import { nameless, round3, TO_CONFIRM } from './figures.js';
 import { fmt, fmtShort, nice, niceHtml, plural } from './format.js';
 import { icon, tile } from './look.js';
 import { BACK, say } from './outbox.js';
-import { namelessRows, reached, ruleFor, shopKey, under, unfit, unsorted, waiting } from './shops.js';
+import { isAt, namelessRows, reached, ruleFor, shopKey, under, unfit, unsorted, waiting } from './shops.js';
 import { dayName, firstDay, monthName } from './time.js';
 import { esc, head } from './ui.js';
 
 const grid = (f, act, picked) => `<div class="cgrid">${f.categories.map(k => `<button class="${k === picked ? 'on' : ''}" aria-pressed="${k === picked}" data-act="${act}" data-v="${esc(k)}">${tile(k)}<span>${esc(k)}</span></button>`).join('')}</div>${apart(f.partly)}`;
 /** A name goes into every card file, so a category that some of them do not have cannot be offered. */
 const apart = list => (!list.length ? '' : `<div class="sub">${list.length > 3 ? `${list.length} categories are` : `${esc([list.slice(0, -1).join(', '), list.at(-1)].filter(Boolean).join(' and '))} ${list.length === 1 ? 'is' : 'are'}`} missing in some card files, so ${list.length === 1 ? 'it' : 'they'} cannot be chosen here.</div>`);
+/** Where something counts that is not about the main card alone. */
+const everywhere = f => (f.several ? (f.cards.length === 2 ? 'both cards' : 'all cards') : 'card ' + esc(f.main));
 const cardsOf = list => (list.length === 1 ? 'card ' + esc(list[0]) : list.length + ' cards');
 
 // ── the limit ───────────────────────────────────────────────────────────────
@@ -43,7 +45,7 @@ function limit(c) {
   const within = totals.filter(v => v <= value).length, slightly = totals.filter(v => v > value && v <= round3(value * (1 + f.slight))).length, usual = f.usual(f.main), now = f.limit(k);
   const shown = p.length > 1 ? `${esc(p[0] || '0')}<span class="f">.${esc(p[1])}<span class="g">${'000'.slice(p[1].length)}</span></span>` : `${esc(p[0] || '0')}<span class="f g">.000</span>`;
   const round = [...new Set([-50, -20, 0, 20, 50].map(d => Math.max(10, Math.round(now / 10) * 10 + d)))];
-  return `${head('Monthly limit')}<div class="sub">For card ${esc(f.main)}. The other cards have no limit.</div>
+  return `${head('Monthly limit')}<div class="sub">For card ${esc(f.main)}.${f.several ? (f.cards.length === 2 ? ' The other card has no limit.' : ' The other cards have no limit.') : ''}</div>
     <div class="limval" role="status"><span class="vh">${fmt(value)}</span><span aria-hidden="true"><small>OMR</small>${shown}</span></div>
     <div class="chips mid" role="group" aria-label="Round amounts">${round.map(v => `<button class="chip${value === v ? ' on' : ''}" aria-pressed="${value === v}" data-act="amount" data-v="${v}">${v}</button>`).join('')}</div>
     <div class="note">${value > 0 && totals.length ? `At ${fmtShort(value)}, ${within} of your last ${plural(totals.length, 'month')} would have been within the limit and ${slightly} slightly over. ` : ''}${usual ? `A usual month comes to ${fmt(usual)}.` : ''}</div>
@@ -66,12 +68,12 @@ function sort(c) {
   const { f, s } = c, all = waiting(f), list = queue(c), one = asked(c), left = list.filter(x => !s.later.includes(x.key)).length, others = all.filter(x => !x.main).length;
   if (!one) {
     const put = list.length, more = !s.others && others, wait = c.box.waiting.length, asIs = unsorted(f).filter(x => x.left && (!more || x.main)).length, here = more ? ` on card ${esc(f.main)}` : '';
-    const said = put ? `${plural(put, 'shop')} you put off. ${put === 1 ? 'It is' : 'They are'} here when you open this again.` : asIs ? `Nothing is left to sort${here}. ${plural(asIs, 'shop')} ${asIs === 1 ? 'stays' : 'stay'} without a category, as you chose.` : `Every shop${here} has a category now.`;
-    return `${head(put ? 'That is all for now' : 'All sorted')}<div class="sub">${said}</div>${wait ? (c.box.sending ? `<div class="sub" role="status">Saving ${plural(wait, 'change')} in your sheets\u2026</div>` : unsaved(c)) : ''}${more ? `<div class="sub">On the other cards there ${others === 1 ? 'is' : 'are'} ${plural(others, 'shop')} without one.</div>` : ''}
+    const said = put ? `${plural(put, 'shop')} you put off. ${put === 1 ? 'It is' : 'They are'} here when you open this again.` : asIs ? `Nothing is left to sort${here}. ${plural(asIs, 'shop')} ${asIs === 1 ? 'stays' : 'stay'} without a category, as you chose.` : `Every shop${here || ' in the app'} has a category now.`;
+    return `${head(put ? 'That is all for now' : 'All sorted')}<div class="sub">${said}</div>${wait ? (c.box.sending ? `<div class="sub" role="status">Saving ${plural(wait, 'change')} in your sheets\u2026</div>` : unsaved(c)) : ''}${more ? `<div class="sub">On the other card${f.cards.length === 2 ? '' : 's'} there ${others === 1 ? 'is' : 'are'} ${plural(others, 'shop')} without one.</div>` : ''}
     <div class="btns act">${more ? '<button class="btn" data-act="others">Go on with them</button>' : ''}<button class="btn pri" data-act="close">Done</button></div>`;
   }
   const none = namelessRows(f).filter(r => s.others || r.card === f.main), no = (c.box.told || []).find(t => !t.done && t.q.what === 'shop' && reached(f, t.q.text).some(r => shopKey(f.nameOf(r.shop)) === one.key));
-  return `${head('What was this?')}<div class="sub">${plural(left, 'shop')} to go on ${s.others ? 'all cards' : 'card ' + esc(f.main)}${saving(c)}</div>
+  return `${head('What was this?')}<div class="sub">${plural(left, 'shop')} to go on ${s.others ? everywhere(f) : 'card ' + esc(f.main)}${saving(c)}</div>
     <div class="shop"><b>${niceHtml(one.name)}</b><div class="sub">${plural(one.n, 'purchase')} on ${cardsOf(one.cards)} \u00b7 ${fmt(one.amt)} \u00b7 last on ${dayName(one.last)}</div></div>
     ${no ? `<div class="note bad">${esc(`${no.q.category} was not saved for it. ${sentence(no.text)}`)}</div>` : ''}
     ${grid(f, 'pickcat', null)}
@@ -102,7 +104,7 @@ export function nameIt(c, r) {
   const { f, s } = c, rule = ruleFor(f, r);
   if (r.cat === TO_CONFIRM && !nameless(r.shop)) return s.naming ? `<div class="sub">What was it?</div>${grid(f, 'pickcat', null)}` : '<div class="btns act"><button class="btn pri" data-act="naming">Give it a category</button></div>';
   if (r.cat === TO_CONFIRM) return '<div class="sub">The bank sent no shop name with it. A rule for "no name" would catch every such purchase, so it stays under To confirm.</div>';
-  if (rule) return s.naming ? `<div class="sub">This changes ${plural(under(f, rule).length, 'purchase')}: every one whose name contains ${esc(rule[0])}, on every card, and new ones too.</div>${grid(f, 'rename', r.cat)}` : '<div class="btns act"><button class="btn" data-act="naming">Change the category</button></div>';
+  if (rule) return s.naming ? `<div class="sub">This changes ${plural(under(f, rule).length, 'purchase')} in the app: every one whose name contains ${esc(rule[0])}, on every card, and new ones too.</div>${grid(f, 'rename', r.cat)}` : '<div class="btns act"><button class="btn" data-act="naming">Change the category</button></div>';
   return '';
 }
 
@@ -117,18 +119,18 @@ export function choices(c) {
   const { f, box } = c, next = f.coming(), n = waiting(f).length, wait = box.waiting, odd = wait.filter(w => w.problem && !w.stays);
   return `<div>${line('sheet', 'limit', 'Monthly limit', `Card ${esc(f.main)}${next ? `, ${fmtShort(next[1])} from 1 ${monthName(next[0])}` : ''}`, fmtShort(f.limit()))}
     ${line('sheet', 'goal', 'Goal category', 'Days without it count', esc(f.goal || 'None'))}
-    ${line('sort', 'all', 'Shops without a category', n ? 'On all cards' : 'Every shop has one', n)}
+    ${line('sort', 'all', 'Shops without a category', n ? 'On ' + everywhere(f) + (f.several ? ' in the app' : '') : 'Every shop in the app has one', n)}
     ${f.last && !wait.length && !box.behind ? `<button class="li" data-act="undo"><span class="tx"><span class="nm">Undo the last change</span><span class="ds">${esc(f.last.what)}</span></span></button>` : ''}</div>
     ${wait.length ? `<h3 class="hd">${capital(notYet(wait))}</h3><div>${wait.map(w => `<div class="kv"><span>${esc(w.words)}</span><span>${box.sending ? 'Saving\u2026' : esc(first(w.problem)) || 'Waiting'}</span></div>`).join('')}</div>
     <div class="btns" style="margin-top:0">${odd.length ? `<button class="btn" data-act="drop" ${box.sending ? 'disabled' : ''}>${odd.every(w => w.back) ? 'Stop trying' : odd.length > 1 ? `Do not save these ${odd.length}` : 'Do not save'}</button>` : ''}${goOn(c)}</div>` : ''}`;
 }
-const goal = c => `${head('Goal category')}<div class="sub">Days on which nothing is bought in it, on any card, count towards the weekly goal and two badges.</div>${grid(c.f, 'setgoal', c.f.goal)}`;
+const goal = c => `${head('Goal category')}<div class="sub">Days on which nothing is bought in it, on any card in the app, count towards the weekly goal and two badges.</div>${grid(c.f, 'setgoal', c.f.goal)}`;
 
 /** On Today: the shops of the main card that wait for a category. The others are in Settings and under To confirm in Trends. */
 export function toSort(c) {
   const { f } = c, all = waiting(f), list = all.filter(x => x.main), others = all.length - list.length;
   if (!list.length) return '';
-  return `<section class="card" style="padding:6px 16px"><button class="li" data-act="sort">${tile(TO_CONFIRM)}<span class="tx"><span class="nm">${plural(list.length, 'shop')} to sort</span><span class="ds">${fmt(round3(list.reduce((a, x) => a + x.own, 0)))} on card ${esc(f.main)}${others ? `, ${others} on the others` : ''}</span></span>${icon('fwd', 18)}</button></section>`;
+  return `<section class="card" style="padding:6px 16px"><button class="li" data-act="sort">${tile(TO_CONFIRM)}<span class="tx"><span class="nm">${plural(list.length, 'shop')} to sort</span><span class="ds">${fmt(round3(list.reduce((a, x) => a + x.own, 0)))} on card ${esc(f.main)}${others ? `, ${others} on the other${f.cards.length === 2 ? ' card' : 's'}` : ''}</span></span>${icon('fwd', 18)}</button></section>`;
 }
 /** On the page of the purchases without a category. */
 export const sortThese = c => (waiting(c.f).length ? '<div class="btns"><button class="btn pri" data-act="sort" data-v="all">Give these shops a category</button></div>' : '');
@@ -144,6 +146,11 @@ export function outcomes(told = []) {
   const all = new Map();
   told.forEach(({ q, text, done, how: word }) => { const how = `${word || `${done ? '' : 'Not '}${BACK.includes(q.what) ? 'taken back' : 'saved'}`}: `, key = how + text, one = all.get(key) || { how, text, words: [] }; one.words.push(q.name || say(q)); all.set(key, one); });
   return [...all.values()].map(({ how, text, words: w }) => `${capital(how)}${w.length > 4 ? `${w.slice(0, 3).join(', ')} and ${w.length - 3} more` : w.join(', ')}. ${sentence(text)}`);
+}
+/** Whether a remark is about something that the app still shows. Which cards that are is chosen in the spreadsheet, and nothing here may go on naming one that has gone, or a shop that was only there. */
+export function stillHere(f, { q, text }) {
+  const cards = [...text.matchAll(/\bcards? (\d+(?:(?:, | and )\d+)*)/g)].flatMap(m => m[1].match(/\d+/g)), shop = q.text || /^name (.+)$/.exec(q.about || '')?.[1] || (q.what === 'undo' && /^(.+) (?:is .+|stays as it is)$/.exec(q.name || '')?.[1]);
+  return cards.every(no => f.card(no)) && (!shop || f.rows.some(isAt(f, shop)));
 }
 /** It stays on the screen until the owner has read it. A message that goes after some seconds may come while the phone is in a pocket, and the shop would be asked about again without a word. */
 export function heard(c) {

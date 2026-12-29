@@ -13,6 +13,8 @@ const NAMES = ['shop', 'skip'], TOGETHER = [...NAMES, 'drop'], MOST = 40;
 export const BACK = ['undo', 'drop'];
 /** So many remarks of the sheets are kept until the owner has read them. */
 const TOLD = 60;
+/** Why a change did not get through, when nothing more can be said about it. */
+const COULD_NOT = 'Your spreadsheet could not do that.';
 
 const about = q => (NAMES.includes(q.what) ? 'name ' + q.text.toUpperCase() : BACK.includes(q.what) ? q.what + ' ' + q.of : q.what);
 /** Two changes about the same thing: the earlier one no longer matters. A limit for December still does when one from January comes after it, and so does one that was set the day before: that day was measured against it. */
@@ -107,7 +109,7 @@ export class Outbox {
         this.error = err;
         if (err.idle) { group.forEach((e, i) => { e.maybe = before[i]; }); this.keep(); }
         if (!ONLY_THIS.includes(kind)) return false;
-        here().forEach(e => { e.problem = err.message && err.message !== kind ? err.message : 'Your spreadsheet could not do that.'; }); this.changed();
+        here().forEach(e => { e.problem = err.message && err.message !== kind ? err.message : COULD_NOT; }); this.changed();
         if (what === 'undo') return false;                                                           // what comes after it counts on it
         this.sending = []; this.prune();                                                             // one that the owner has replaced in the meantime holds nothing up
         const behind = what === 'drop' ? e => here().some(x => touches(e.q, x.q)) : e => here().length > 0 && e.q.what === what;      // the same kind goes in the order it was set: a limit for this month that came late would push out the one for the next, and of two names that fit a shop the first line counts. Something that is being given up holds up only what is about the same thing
@@ -149,6 +151,11 @@ export class Outbox {
   hear(told) { if (told.length === this.told.length && told.every((t, i) => t === this.told[i])) return; this.told = told; if (told.length) this.store.set('told', told); else this.store.remove('told'); }
   /** Something else that the owner has to read: { q, text, done, how }. */
   tell(t) { this.hear([...this.told, t].slice(-TOLD)); }
+  /** A card can go from the app. fits(t): whether a remark { q, text } is about something that the app still shows. Any other one goes, and so does such a reason why a change has not got through. The change itself stays. */
+  tidy(fits) {
+    this.hear(this.told.filter(fits));
+    const odd = this.list.filter(e => e.problem && !fits({ q: {}, text: e.problem })); if (odd.length) { odd.forEach(e => { e.problem = COULD_NOT; }); this.keep(); }
+  }
   /** The owner has read what the sheets said. */
   seen() { this.hear([]); this.onChange(); }
   /** Gives up everything. */

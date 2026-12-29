@@ -8,6 +8,14 @@ export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;'
 /** The title of a panel. The panel can be pulled away by it. */
 export const head = title => `<h2 id="sheetTitle" class="pull" tabindex="-1">${esc(title)}</h2>`;
 
+/** Draws everything around an element that has to stay as it is, because someone is using it. In html one like it stands at its place. */
+export function around(stays, html) {
+  const t = document.createElement('template'); t.innerHTML = html;
+  const all = [...t.content.children], at = all.findIndex(e => e.className === stays.className);
+  [...stays.parentNode.childNodes].forEach(n => { if (n !== stays) n.remove(); });
+  stays.before(...all.slice(0, at)); stays.after(...all.slice(at + 1));
+}
+
 let timer, waits = false;
 /** A short message at the top of the screen. */
 export function toast(text, ms = 3200) {

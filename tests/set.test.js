@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Figures } from '../js/figures.js';
-import { asked, asTyped, choices, first, heard, limitChange, nameIt, outcomes, press, reachText, SET_PANELS, toSort, typed, unsaved, unused } from '../js/set.js';
+import { asked, asTyped, choices, first, heard, limitChange, nameIt, outcomes, press, reachText, SET_PANELS, stillHere, toSort, typed, unsaved, unused } from '../js/set.js';
 import { firstDay } from '../js/time.js';
 import { D, sample } from './sample.js';
 
@@ -47,11 +47,18 @@ test('the panel counts complete months only, and none that is not known', () => 
 test('what waits on Today is counted for the main card alone', () => {
   assert.match(plain(toSort(C())), /1 shop to sort 230\.000 on card 1001/, 'the shop was also used with the other card, for 8.000');
 });
+test('a remark of the sheets stands as long as the app shows what it is about', () => {
+  const f = C({}, { edit: a => { a.cards[1].months.at(-1).rows.push([D(2027, 1, 3), 700, 'STORE 5521', 4, '', '', 'To confirm']); } }).f, alone = C({}, { edit: a => { a.cards.length = 1; } }).f, on = (q, text = 'It has a line of its own.') => [stillHere(f, { q, text }), stillHere(alone, { q, text })], shop = text => ({ what: 'shop', text, category: 'Bills' }), skip = text => ({ what: 'skip', text });
+  for (const [text, both] of [['The file of card 2001 has a line for it that was typed by hand, and it stays as it is: Travel and hotels.', false], ['The file of cards 1001 and 2001 has a line for it.', false], ['The line for it in the file of card 2001 has been changed by hand since then, so it stays as it is.', false], ['The file of card 1001 has a line for it.', true], ['The list on a Categories tab is full (row 2001).', true]]) assert.deepEqual(on(shop('KORTA'), text), [true, both], text);
+  assert.deepEqual([stillHere(f, { q: shop('KORTA'), text: 'The file of cards 1001, 0204 and 2001 has a line for it.' }), stillHere(f, { q: {}, text: 'The file of card 0204 could not be read.' })], [false, false], 'one that is not there');
+  for (const q of [shop('SOFTBOX'), shop('softb'), skip('SOFTBOX'), skip('STORE 9999'), { what: 'drop', of: 'x', name: 'Softbox is Bills', about: 'name SOFTBOX' }, { what: 'undo', of: 'x', name: 'SOFTBOX is Bills' }, { what: 'undo', of: 'x', name: 'SOFTBOX stays as it is' }]) assert.deepEqual(on(q), [true, false], JSON.stringify(q));
+  for (const q of [shop('KORTA'), skip('KORTA AL K'), { what: 'limit', start: 46388, limit: 250 }, { what: 'goal', category: 'Groceries' }, { what: 'undo', of: 'x', name: 'Limit 250.000 from Jan 2027' }, { what: 'undo', of: 'x', name: 'Goal category Groceries' }, { what: 'drop', of: 'x', name: 'Limit 250.000 from 1 Jan', about: 'limit' }]) assert.deepEqual(on(q), [true, q.text !== 'KORTA AL K'], JSON.stringify(q));
+});
 test('the queue asks about the main card first and goes on with the others only when told', () => {
   const o = { edit: extra([['OSPREY SUR', 4], ['BIG TRADING', 900]]) }; assert.equal(asked(C({}, o)).name, 'KORTA'); assert.equal(asked(C({ later: ['KORTA'] }, o)), null); assert.equal(asked(C({ later: ['KORTA'], others: true }, o)).name, 'BIG TRADING'); assert.equal(asked(C({ others: true, ask: 'OSPREY SUR' }, o)).name, 'OSPREY SUR', 'it stays with the shop that was asked about');
-  assert.match(plain(SET_PANELS.sort(C({}, o))), /1 shop to go on card 1001/); assert.match(plain(SET_PANELS.sort(C({ later: ['KORTA'] }, o))), /That is all for now 1 shop you put off/); const done = plain(SET_PANELS.sort(C({}, { ...o, changes: [{ what: 'shop', text: 'KORTA', category: 'Bills' }] }))); assert.match(done, /All sorted Every shop on card 1001 has a category now\. On the other cards there are 2 shops without one\. Go on with them/);
-  assert.match(plain(SET_PANELS.sort(C({}, { ...o, changes: [{ what: 'skip', text: 'KORTA' }] }))), /All sorted Nothing is left to sort on card 1001\. 1 shop stays without a category, as you chose\. On the other cards there are 2 shops/); assert.match(plain(SET_PANELS.sort(C({ others: true }, { ...o, changes: ['KORTA', 'OSPREY SUR', 'BIG TRADING'].map(text => ({ what: 'skip', text })) }))), /Nothing is left to sort\. 3 shops stay without a category, as you chose\. Done/);
-  assert.match(plain(toSort(C({}, o))), /1 shop to sort .* on card 1001, 2 on the others/); assert.equal(toSort(C({}, { ...o, changes: [{ what: 'shop', text: 'KORTA', category: 'Bills' }] })), '', 'nothing on Today once the main card is sorted');
+  assert.match(plain(SET_PANELS.sort(C({}, o))), /1 shop to go on card 1001/); assert.match(plain(SET_PANELS.sort(C({ later: ['KORTA'] }, o))), /That is all for now 1 shop you put off/); const done = plain(SET_PANELS.sort(C({}, { ...o, changes: [{ what: 'shop', text: 'KORTA', category: 'Bills' }] }))); assert.match(done, /All sorted Every shop on card 1001 has a category now\. On the other card there are 2 shops without one\. Go on with them/);
+  assert.match(plain(SET_PANELS.sort(C({}, { ...o, changes: [{ what: 'skip', text: 'KORTA' }] }))), /All sorted Nothing is left to sort on card 1001\. 1 shop stays without a category, as you chose\. On the other card there are 2 shops/); assert.match(plain(SET_PANELS.sort(C({ others: true }, { ...o, changes: ['KORTA', 'OSPREY SUR', 'BIG TRADING'].map(text => ({ what: 'skip', text })) }))), /Nothing is left to sort\. 3 shops stay without a category, as you chose\. Done/);
+  assert.match(plain(toSort(C({}, o))), /1 shop to sort .* on card 1001, 2 on the other card/); assert.equal(toSort(C({}, { ...o, changes: [{ what: 'shop', text: 'KORTA', category: 'Bills' }] })), '', 'nothing on Today once the main card is sorted');
 });
 test('before saving it says how far the rule reaches', () => {
   const c = C({ pick: 'Groceries', name: 'KORTA', text: 'KORTA' }, { edit: extra([['KORTA CAFE', 4]]) }), t = plain(SET_PANELS.name(c)); assert.match(t, /5 purchases on 2 cards get this category, and every new one from now on, on every card\. It also fits Korta Cafe\. Purchases that have a category keep it\./); assert.doesNotMatch(SET_PANELS.name(c), /id="saveName"[^>]*disabled/);
@@ -59,7 +66,7 @@ test('before saving it says how far the rule reaches', () => {
 });
 test('a purchase can be named when it has no category, and changed only when the app named it', () => {
   const c = C({}, { edit: extra([['NO NAME', 4]]) }), row = n => c.f.rows.find(r => r.shop === n); assert.match(nameIt(c, row('KORTA')), /Give it a category/); assert.match(nameIt(c, row('NO NAME')), /sent no shop name/); assert.equal(nameIt(c, c.f.rows.find(r => r.cat !== 'To confirm')), '');
-  const d = C({ naming: true }, { changes: [{ what: 'shop', text: 'KORTA', category: 'Bills' }] }); const change = nameIt(d, d.f.rows.find(r => r.shop === 'KORTA')); assert.match(change, /data-act="rename"/); assert.match(change, /This changes 4 purchases: every one whose name contains KORTA/);
+  const d = C({ naming: true }, { changes: [{ what: 'shop', text: 'KORTA', category: 'Bills' }] }); const change = nameIt(d, d.f.rows.find(r => r.shop === 'KORTA')); assert.match(change, /data-act="rename"/); assert.match(change, /This changes 4 purchases in the app: every one whose name contains KORTA/);
 });
 test('names from the bank stay text, wherever they are shown', () => {
   const evil = '<img src=x onerror=alert(1)>', c = C({ others: true, pick: 'Bills', name: evil, text: evil, ask: evil.toUpperCase() }, { edit: extra([[evil, 4]]) }); for (const html of [SET_PANELS.sort(c), SET_PANELS.name(c), nameIt({ ...c, s: { ...c.s, naming: true } }, c.f.rows.find(r => r.shop === evil)), unsaved({ box: { ...box, waiting: [{ words: evil, problem: evil }] } }), choices({ ...c, box: { ...box, waiting: [{ words: evil, problem: evil }] } })]) assert.doesNotMatch(html, /<img/i);
@@ -72,9 +79,14 @@ test('when it may be in the sheets and only the answer got lost, nothing else is
   const wait = [{ words: 'Korta is Bills', problem: '', tried: true, maybe: true }], c = C({ others: true }, { more: { box: { ...box, waiting: wait, error: 'Your spreadsheet took too long to answer. Try again.' } } });
   assert.match(plain(unsaved(c)), /1 change is not confirmed yet: Korta is Bills\. Your spreadsheet took too long to answer\./); assert.match(plain(choices(c)), /Not confirmed yet Korta is Bills/); assert.match(plain(SET_PANELS.sort(c)), /1 not confirmed yet/); for (const t of [unsaved(c), choices(c), SET_PANELS.sort(c)]) assert.doesNotMatch(t, /not in your sheets/i);
 });
+test('two cards are both cards and the other card, three are all cards and the others', () => {
+  const at = n => { const o = { edit: a => { extra([['OSPREY SUR', 4], ['BIG TRADING', 900]])(a); if (n === 3) a.cards.push({ ...a.cards[1], no: '3003', months: [] }); } }, c = C({ others: true }, o); assert.equal(c.f.cards.length, n); return [toSort(c), SET_PANELS.sort(c), SET_PANELS.sort(C({}, { ...o, changes: [{ what: 'shop', text: 'KORTA', category: 'Bills' }] })), SET_PANELS.limit(c), choices(c)].map(plain).join(' | '); };
+  const two = at(2), three = at(3); for (const t of [/, 2 on the other card /, /3 shops to go on both cards/, /On the other card there are 2 shops without one/, /The other card has no limit\./, /On both cards in the app 3/]) { assert.match(two, t); assert.doesNotMatch(three, t); }
+  for (const t of [/, 2 on the others /, /3 shops to go on all cards/, /On the other cards there are 2 shops without one/, /The other cards have no limit\./, /On all cards in the app 3/]) { assert.match(three, t); assert.doesNotMatch(two, t); }
+});
 test('the queue says how far the saving is, without holding up the next question', () => {
   const at = (n, sending, more = {}) => plain(SET_PANELS.sort(C({ others: true, ...more.s }, { more: { box: { waiting: Array.from({ length: n }, (_, i) => ({ words: `Shop ${i} is Bills`, problem: '' })), sending, error: '', kept: true } } })));
-  assert.match(at(0, false), /shops? to go on all cards The|shops? to go on all cards [A-Z]/); assert.doesNotMatch(at(0, false), /saving|not in your sheets/); assert.match(at(2, true), /to go on all cards \u00b7 saving 2\u2026/); assert.match(at(2, false), /to go on all cards \u00b7 2 not in your sheets yet/);
+  assert.match(at(0, false), /shops? to go on both cards The|shops? to go on both cards [A-Z]/); assert.doesNotMatch(at(0, false), /saving|not in your sheets/); assert.match(at(2, true), /to go on both cards \u00b7 saving 2\u2026/); assert.match(at(2, false), /to go on both cards \u00b7 2 not in your sheets yet/);
 });
 test('undo is offered only when the figures have every change, so it never takes back an older one', () => {
   const at = more => plain(choices(C({}, { edit: a => { a.last = { id: 'change-0001', what: 'KORTA is Bills' }; }, more: { box: { ...box, ...more } } })));

@@ -1,5 +1,5 @@
 // The rules of the game, all in this one file. Everything is worked out from the purchases in the sheets, so it is the same on any phone.
-// Only the main card has a limit, so only the main card is played for. The one exception is the goal category, which counts on every card.
+// Only the main card has a limit, so only the main card is played for. The one exception is the goal category, which counts on every card that the app shows.
 // Nothing is won or lost on a day the sheets have not gone past yet, and no month gets stars before it is complete. So what is earned stays earned.
 import { ALL, round3 } from './figures.js';
 import { fmt, fmtShort } from './format.js';
@@ -77,7 +77,7 @@ export function dayLog(f) {
   if (f.reach(no) < f.today || f.lost(no, f.month)) out[out.length - 1].kept = null;
   return (f.log = out);
 }
-/** The same for the goal category: free means nothing was bought in it on any card. A month in which the tab of one card is missing says nothing about it. */
+/** The same for the goal category: free means nothing was bought in it on any card that the app shows. A month in which the tab of one card is missing says nothing about it. */
 export function freeLog(f) {
   if (f.freeDays && f.freeGoal === f.goal) return f.freeDays;
   const out = [], bought = new Set(f.rows.filter(r => r.cat === f.goal && r.amt > 0).map(r => r.day));

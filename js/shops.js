@@ -8,6 +8,9 @@ const unnumbered = s => s.replace(/[A-Z0-9]*\d[A-Z0-9]*/g, w => (/^[A-Z]{3,}\d{3
 /** What tells one shop from another: its name, whatever such numbers are in it. DELIVERY 4471 and DELIVERY 5519 are the same shop. */
 export function shopKey(name) { const key = up(name), t = unnumbered(key); return letters(t) > 2 ? t : key; }
 
+/** Whether a purchase is at the shop of this name, or at one that a rule with this text would reach. */
+export const isAt = (f, name) => r => r.shop.toUpperCase().includes(name.toUpperCase()) || shopKey(f.nameOf(r.shop)) === shopKey(name) || shopKey(r.shop) === shopKey(name);
+
 /** What is typed for a rule, as it is written into the sheets. They compare letter for letter, so a double space in the middle counts. */
 export const asRule = text => text.trim().toUpperCase();
 /** Why a text cannot be a rule, or nothing when it can. */
