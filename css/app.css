@@ -380,5 +380,5 @@ a{color:var(--link)}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 
 /* low screens: the whole keypad and the button below it are in sight without scrolling */
-@media (max-height:700px){#sheet{max-height:calc(100% - var(--top) - 8px)}.keys{gap:6px}.keys button{height:42px;position:relative}.keys button:after{content:"";position:absolute;inset:-3px}.cgrid{gap:6px}.cgrid button{min-height:46px;padding-block:4px}#sheetBody .note{padding:8px 12px}}
+@media (max-height:700px){.hello .mark{width:48px;height:48px;border-radius:12px}#sheet{max-height:calc(100% - var(--top) - 8px)}.keys{gap:6px}.keys button{height:42px;position:relative}.keys button:after{content:"";position:absolute;inset:-3px}.cgrid{gap:6px}.cgrid button{min-height:46px;padding-block:4px}#sheetBody .note{padding:8px 12px}}
 @media (max-height:600px){.limval{font-size:calc(36px*var(--kh))}.limval~.chips,#sheetBody:has(.keys)>.sub{display:none}}

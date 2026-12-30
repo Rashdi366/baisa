@@ -8,7 +8,7 @@ Plain web files. No framework, nothing to build, no outside parts, no trackers.
 
 Not here. This repository holds the empty app only: no figures, no card, no shop, no key and no address of a spreadsheet.
 
-The owner's figures live in their own Google Sheets. A small script there, the bridge, answers the app. The app learns the bridge's address and a key from a pairing code that its owner pastes in once, and keeps both on that phone only. Without a pairing code the app shows its pairing screen and nothing else.
+The owner's figures live in their own Google Sheets. A small script there, the bridge, answers the app. The app learns the bridge's address and a key from a pairing code that its owner pastes in once, and keeps both on that phone only. Two phones can be connected at the same time, each with a code of its own. Without a pairing code the app shows its pairing screen and nothing else.
 
 ## Files
 

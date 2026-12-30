@@ -21,6 +21,9 @@ test('when nothing changed the bridge sends no figures, and only the time moves 
   assert.equal(a.asked[0].seen, undefined); assert.equal(a.asked[1].seen, 'x'); assert.deepEqual(a.sync.answer.now, { day: D(2027, 1, 4), minute: 5 }); assert.equal(a.sync.answer.build, 2); assert.equal(a.sync.at, a.at);
   assert.equal(a.store.get('answer').answer.now.day, D(2027, 1, 4), 'also on the phone');
 });
+test('which phone this is comes with every answer, also after a new code', async () => {
+  let n = 0; const a = make(async m => (n++ ? { ok: true, build: 7, same: true, seen: m.seen, now: { day: D(2027, 1, 4), minute: 5 }, phone: 2 } : { ...sample(), phone: 1 })); await a.sync.refresh(); assert.equal(a.sync.answer.phone, 1); await a.sync.refresh(); assert.equal(a.sync.answer.phone, 2);
+});
 test('two calls at the same time make one request', async () => {
   const a = make(async () => sample()), one = a.sync.refresh(), two = a.sync.refresh(); assert.equal(one, two); assert.equal(await one, true); assert.equal(a.asked.length, 1);
 });

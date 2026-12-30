@@ -63,7 +63,7 @@ export class Sync {
   /** Takes the figures out of an answer. False when it brought none. Figures that cannot be used do not take the place of those that can. */
   take(got) {
     if (got.same ? !this.answer : !got.cards) return false;
-    const next = got.same ? { ...this.answer, now: got.now, build: got.build, status: got.status || this.answer.status } : got;
+    const next = got.same ? { ...this.answer, now: got.now, build: got.build, phone: got.phone, status: got.status || this.answer.status } : got;
     try { this.digest(next); } catch (err) { console.error(err); throw new BridgeError('strange'); }
     const was = this.answer; this.answer = next; this.at = this.now(); this.error = null;
     if (was && !got.same) this.onNews(was, next);

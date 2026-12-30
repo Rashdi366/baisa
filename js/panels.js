@@ -38,13 +38,13 @@ function settings(c) {
   <h3 class="hd">Your sheets</h3>
   <div>${kv('Complete up to', at(f.status.to))}${kv('Last bank email', at(f.status.mail))}${kv('Email script', f.status.update == null ? '\u2013' : `last update ${at(f.status.update)}`)}${kv('Last problem', esc(f.status.problem || 'None'))}${kv('A month starts on', nth(f.months.starts))}</div>
   <h3 class="hd">This phone</h3>
-  <div>${kv('Paired since', esc(moment(sync.pair.since)))}${kv('Version', `app ${build}, bridge ${esc(c.f.build ?? '')}`)}</div>
+  <div>${kv('Paired since', esc(moment(sync.pair.since)))}${f.phone ? kv('On the Phone tab', `Phone ${esc(f.phone)}`) : ''}${kv('Version', `app ${build}, bridge ${esc(c.f.build ?? '')}`)}</div>
   <div class="btns" style="margin-top:8px"><button class="btn" data-act="screen" data-v="check">Connection check</button><button class="btn" data-act="sheet" data-v="unpair">Unpair</button></div>`;
 }
 
 /** The question before this phone forgets the code. It must also work when there are no figures. */
 const unpair = c => `${head('Forget the code on this phone?')}
-  <p class="sub">You need a new code to use Baisa here again. Your sheets do not change.</p>${c.box.waiting.length ? `<div class="note bad">What is ${notYet(c.box.waiting)} would be lost: ${esc(c.box.waiting.map(w => w.words).join(', '))}.</div>` : ''}
+  <p class="sub">You need a new code to use Baisa here again. Your sheets do not change, and another phone stays connected.</p>${c.box.waiting.length ? `<div class="note bad">What is ${notYet(c.box.waiting)} would be lost: ${esc(c.box.waiting.map(w => w.words).join(', '))}.</div>` : ''}
   <div class="btns"><button class="btn" data-act="forget">Forget it</button><button class="btn pri" data-act="close">Keep it</button></div>`;
 
 export const PANELS = { scope, buy, settings, unpair, rules, ...SET_PANELS };

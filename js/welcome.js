@@ -27,9 +27,10 @@ export const pairScreen = ({ text = '', busy = false, problem = '', again = fals
   <h1>${again ? 'Enter a new code' : 'Connect your spreadsheet'}</h1>
   <ol class="steps card">
     <li><span>In Google Sheets, open <b>Monthly Spending Tracker - App</b> and go to the tab <b>Phone</b>.</span></li>
-    <li><span>Tick the box and wait until the code is there. If none comes, tick it on a computer.</span></li>
+    <li><span>Tick the box next to <b>New pairing code</b> and wait until the code is there. If none comes, tick it on a computer.</span></li>
     <li><span>Copy the code, come back here and tap <b>Paste</b>.</span></li>
   </ol>
+  <div class="sub">Two phones can be connected, each with a code of its own.</div>
   <label class="sub" for="code">Pairing code</label>
   <textarea class="field" id="code" rows="3" placeholder="baisa1. …" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" ${busy ? 'disabled' : ''} aria-describedby="codeProblem">${esc(text)}</textarea>
   <div class="note bad" id="codeProblem" role="alert" ${problem ? '' : 'hidden'}>${esc(problem)}</div>

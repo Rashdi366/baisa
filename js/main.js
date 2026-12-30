@@ -108,8 +108,8 @@ const shows = no => no === ALL || !!F.card(no);
 function figures() {
   if (!sync.answer) { F = null; return; }
   const was = F?.month;
-  if (F?.answer !== sync.answer || F.version !== outbox.version) { F = new Figures(sync.answer, outbox.changes); F.answer = sync.answer; F.version = outbox.version; F.build = sync.answer.build; outbox.tidy(t => stillHere(F, t)); }
-  if (!store.get('look') && sync.answer.look && sync.answer.look !== look) { look = sync.answer.look; dress(); }      // a new phone takes the look that was chosen before
+  if (F?.answer !== sync.answer || F.version !== outbox.version) { F = new Figures(sync.answer, outbox.changes); F.answer = sync.answer; F.version = outbox.version; F.build = sync.answer.build; F.phone = sync.answer.phone; outbox.tidy(t => stillHere(F, t)); }
+  if (!store.get('look')) { store.set('look', sync.answer.look || 'auto'); if (sync.answer.look && sync.answer.look !== look) { look = sync.answer.look; dress(); } }      // a new phone takes the look that was chosen before. From then on it has one of its own, whatever is chosen on another phone
   if (!shows(S.scope)) S.scope = ALL;                                            // a card has lost its tick in the spreadsheet
   if (!shows(S.card)) S.card = ALL;
   if (!shows(store.get('view')?.scope || ALL)) keepView();                       // so nothing on this phone keeps its number
@@ -313,7 +313,7 @@ const ACTS = {
   here: () => fresh({ inBrowser: true }),
   newcode: () => { closeSheet(); stopCheck(); fresh({ renew: true, problem: '', code: '' }); },
   oldcode: () => fresh({ renew: false, problem: '', code: '' }),
-  forget: () => { closeSheet(); stopCheck(); outbox.clear(); sync.forget(); figures(); fresh({ screen: null, renew: false, tab: 'today', problem: '', code: '', lines: [], scope: ALL, card: ALL, buy: null, q: '' }); store.remove('view'); toast('This phone has forgotten the code. To make the code itself useless, tick the box on the Phone tab.', 7000); }
+  forget: () => { const which = F?.phone ? `phone ${F.phone}` : 'this phone'; closeSheet(); stopCheck(); outbox.clear(); sync.forget(); figures(); fresh({ screen: null, renew: false, tab: 'today', problem: '', code: '', lines: [], scope: ALL, card: ALL, buy: null, q: '' }); store.remove('view'); store.remove('look'); toast(`This phone has forgotten the code. To make the code itself useless, disconnect ${which} on the Phone tab.`, 7000); }
 };
 /** The queue keeps to the shop it has asked about, also when new figures change the order. */
 function nextShop() { S.ask = null; S.ask = asked(context())?.key ?? null; if (!S.ask) catchUp(); }

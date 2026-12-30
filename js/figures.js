@@ -25,20 +25,21 @@ export class Figures {
   /** answer: what the bridge said to "read". changes: what was set on this phone but is not in the sheets yet, each with the time (at) it was set. */
   constructor(answer, changes = []) {
     if (!whole(answer)) throw new TypeError('These are not figures this version can show.');
-    const months = this.months = new Months(answer.starts);                                                  // the owner chooses the day on which a month starts. The tabs of the sheets go by the calendar all the same, so a month can lie in two of them
+    const months = this.months = new Months(answer.starts);                                                  // the owner chooses the day on which a month starts. The bridge sends the purchases by the calendar all the same, whatever the tabs of the sheets go by, so a month can lie in two of its parts
     this.today = answer.now.day; this.minute = answer.now.minute; this.month = months.of(this.today);
     this.slight = answer.limit.slight;
     this.limits = answer.limit.list.map(([from, limit, on]) => [calendarMonth(from), limit, typeof on === 'number' ? on : null]).sort((a, b) => a[0] - b[0] || (a[2] || 0) - (b[2] || 0))      // from which month, how much, set on which day, in the order of the sheets: the last one up to a month is the one that counts in it
       .map(([k, limit, set]) => [set != null && calendarMonth(set) - k <= 1 ? Math.max(k, months.of(set)) : k, limit, set]);      // set on 26 December for December, and since then the owner has let the months start on the 23rd: December was over by then, and it keeps the limit it had. A month can run on into the next one of the calendar. Only the first line of all can have been set later than that, and it stays
     this.missed = Array.isArray(answer.limit.missed) ? [calendarMonth(answer.limit.missed[0]), answer.limit.missed[1]] : null;      // one that was to come and that the sheet never used
     this.cards = answer.cards.map(c => ({
-      no: c.no, kind: c.kind, main: !!c.main, to: c.to, begins: c.months.length ? Math.min(...c.months.map(t => t.start)) : null,                                      // begins: the first day of its first tab
-      from: c.from == null ? null : months.from(calendarStart(calendarMonth(c.from))), until: c.until == null ? null : months.until(calendarStart(calendarMonth(c.until) + 1) - 1)      // the sheet names two months of the calendar, and what counts is every month that lies in between with all its days
+      no: c.no, kind: c.kind, main: !!c.main, to: c.to, begins: c.months.length ? Math.min(...c.months.map(t => t.start)) : null,                                      // begins: the first day of the first calendar month with a purchase
+      from: c.from == null ? null : months.from(calendarStart(calendarMonth(c.from))), until: c.until == null ? null : months.until(calendarStart(calendarMonth(c.until) + 1) - 1)      // two days, and what counts is every month that lies with all its days in the months of the calendar from the one to the other
     }));
     this.main = this.cards.find(c => c.main).no; this.several = this.cards.length > 1;      // which cards come along is chosen in the spreadsheet, and the main one can be the only one
     this.categories = answer.categories.filter(c => c !== TO_CONFIRM); this.partly = (answer.partly || []).filter(c => c !== TO_CONFIRM);      // partly: those that only some card files have
     this.goal = this.category(answer.goal); this.skipped = answer.skipped.slice(); this.named = answer.named.map(n => n.slice());
-    this.status = answer.status; this.differs = answer.differs.map(d => ({ ...d, tab: monthNamed(d.month) })); this.last = answer.last; this.names = answer.names || {};
+    this.status = answer.status; this.differs = answer.differs.map(d => { const tab = monthNamed(d.month); return { ...d, tab, days: d.days || (tab == null ? null : [calendarStart(tab), calendarStart(tab + 1) - 1]) }; });      // days: from when to when the tab goes. An older bridge does not say it, and then it is a month of the calendar
+    this.last = answer.last; this.names = answer.names || {};
     this.rows = [];
     answer.cards.forEach(c => c.months.forEach(t => {
       const tab = calendarMonth(t.start), a = calendarStart(tab), z = calendarStart(tab + 1) - 1;
@@ -123,7 +124,7 @@ export class Figures {
   total(scope, k, cat) { return this.keep(`total ${scope} ${k} ${cat || ''}`, () => sum(this.list(scope, k, cat).map(r => r.amt))); }
 
   /** Whether some days of a month are in the tab that a sheet has a remark about. */
-  touches(d, k) { return d.tab != null && calendarStart(d.tab) <= this.months.last(k) && calendarStart(d.tab + 1) > this.months.first(k); }
+  touches(d, k) { return d.days != null && d.days[0] <= this.months.last(k) && d.days[1] >= this.months.first(k); }
   /** The tabs that a card's Summary lists but that are not there, for the days of a month. For all cards: when it is so for one of them. */
   gone(scope, k) { return [...new Set(this.differs.filter(d => d.rows == null && this.touches(d, k) && (scope === ALL || d.card === scope)).map(d => d.tab))].sort((a, b) => a - b); }
   /** A month of which some days are in such a tab, so its total is not known. */

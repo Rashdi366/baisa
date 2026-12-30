@@ -3,7 +3,7 @@
 // Nothing is won or lost on a day the sheets have not gone past yet, and no month gets stars before it is complete. So what is earned stays earned.
 import { ALL, round3 } from './figures.js';
 import { fmt, fmtShort } from './format.js';
-import { calendarMonth, calendarStart, dayName, dayWords, monthName, parts, span, weekday, weekOf, yearOf } from './time.js';
+import { dayName, dayWords, monthName, parts, span, weekday, weekOf, yearOf } from './time.js';
 
 export const WORTH = { day: 10, week: 50, star: 100 };
 export const WEEK = { kept: 5, free: 4 };                 // a good week, and the week's second goal
@@ -86,10 +86,8 @@ export function dayLog(f) {
 export function freeLog(f) {
   if (f.freeDays && f.freeGoal === f.goal) return f.freeDays;
   const out = [], bought = new Set(f.rows.filter(r => r.cat === f.goal && r.amt > 0).map(r => r.day));
-  if (f.goal) for (let tab = calendarMonth(f.begins(ALL)); tab <= calendarMonth(f.today); tab++) {
-    if (f.differs.some(d => d.rows == null && d.tab === tab)) continue;
-    for (let day = Math.max(calendarStart(tab), f.begins(ALL)); day < calendarStart(tab + 1) && day <= f.today; day++) if (day <= f.settled(ALL) || (day === f.today && f.reach(ALL) === day)) out.push({ day, free: !bought.has(day), today: day === f.today });
-  }
+  const gone = f.differs.filter(d => d.rows == null && d.days);
+  if (f.goal) for (let day = f.begins(ALL); day <= f.today; day++) if ((day <= f.settled(ALL) || (day === f.today && f.reach(ALL) === day)) && !gone.some(d => d.days[0] <= day && day <= d.days[1])) out.push({ day, free: !bought.has(day), today: day === f.today });
   f.freeGoal = f.goal; return (f.freeDays = out);
 }
 

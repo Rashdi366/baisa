@@ -126,6 +126,7 @@ test('a limit of nothing breaks no figure', () => {
 });
 test('the panel with the cards and the settings', () => {
   const t = words(PANELS.scope(on())); assert.match(t, /Both cards ✓/); assert.match(t, /Limit 320 a month 16\.750/); assert.match(t, /No limit 10\.500/); assert.match(words(PANELS.settings(on())), /Version app 1, bridge 1/);
+  const c = on(); assert.doesNotMatch(words(PANELS.settings(c)), /Phone tab/, 'an older bridge does not say which phone this is'); c.f.phone = 2; assert.match(words(PANELS.settings(c)), /On the Phone tab Phone 2/);
 });
 /** In the spreadsheet no other card has a tick, so only the main one comes along. */
 const alone = { edit: a => { a.cards = a.cards.slice(0, 1); } }, WAYS = [{}, { month: K(2026, 11) }, { chart: 'bars' }, { list: 'shops' }, { cat: 'Groceries' }, { period: 'year', year: 2027, picked: 1 }, { period: 'year', year: 2026, picked: 11 }, { part: 'limit' }, { part: 'limit', month: K(2026, 10) }, { part: 'limit', period: 'year', year: 2026, picked: 12 }];
